@@ -43,8 +43,6 @@ import { useBoardStore } from "@/lib/store/board";
 import type {
   ColumnRow,
   CardRow,
-  ChecklistItemRow,
-  CommentRow,
   MemberListItem,
   ActivityLogRow,
 } from "@/types";
@@ -54,8 +52,6 @@ export function BoardView({
   columns: initialColumns,
   cards: initialCards,
   members,
-  checklistItemsByCard,
-  commentsByCard,
   activities: initialActivities,
   currentUserId,
   currentUserEmail,
@@ -64,8 +60,6 @@ export function BoardView({
   columns: ColumnRow[];
   cards: CardRow[];
   members: MemberListItem[];
-  checklistItemsByCard: Record<string, ChecklistItemRow[]>;
-  commentsByCard: Record<string, CommentRow[]>;
   activities: ActivityLogRow[];
   currentUserId: string;
   currentUserEmail: string;
@@ -538,8 +532,6 @@ export function BoardView({
           card={detailCard}
           members={members}
           labelSuggestions={labelSuggestions}
-          checklistItems={checklistItemsByCard[detailCard.id] ?? []}
-          comments={commentsByCard[detailCard.id] ?? []}
           currentUserId={currentUserId}
           onClose={() => setDetailCardId(null)}
         />

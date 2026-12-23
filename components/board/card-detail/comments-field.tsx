@@ -1,13 +1,13 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/client";
 import { createComment, deleteComment } from "@/lib/comments/actions";
 import { reconcileComments } from "@/lib/realtime/reconcile";
-import { subscribeToTables } from "@/lib/realtime/subscribe";
-import { MAX_COMMENT_LENGTH } from "@/lib/comments/service";
+import { useCardThread } from "@/lib/realtime/useCardThread";
+import { listComments, MAX_COMMENT_LENGTH } from "@/lib/comments/service";
+import { ThreadError } from "@/components/board/card-detail/thread-error";
+import { SkeletonRows } from "@/components/ui/skeleton-rows";
 import type { CommentRow } from "@/types";
 
 const COUNTDOWN_THRESHOLD = 200;
@@ -15,58 +15,31 @@ const COUNTDOWN_THRESHOLD = 200;
 // Comment thread for a single card, shown inside the card detail modal. Members
 // append comments; only the author can delete their own (enforced by RLS, and
 // surfaced here as a delete button rendered only on the caller's comments).
-// Comments sync to other clients viewing the same card via a card-scoped
-// Postgres Changes subscription. Local state resyncs from fresh server props
-// during render.
+// The thread loads when the card opens and stays in step with other clients
+// viewing the same card.
 export function CommentsField({
   cardId,
-  comments: initialComments,
   currentUserId,
 }: {
   cardId: string;
-  comments: CommentRow[];
   currentUserId: string;
 }) {
-  const router = useRouter();
-  const [comments, setComments] = useState(initialComments);
-  const [prevInitial, setPrevInitial] = useState(initialComments);
-
-  // Server props are the source of truth after any refresh; resync during
-  // render so a new comment or delete is confirmed by server data rather than
-  // only the optimistic local update.
-  if (initialComments !== prevInitial) {
-    setPrevInitial(initialComments);
-    setComments(initialComments);
-  }
+  const {
+    rows: comments,
+    setRows: setComments,
+    status,
+    reload,
+  } = useCardThread({
+    cardId,
+    table: "comments",
+    load: listComments,
+    reconcile: reconcileComments,
+  });
 
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [pendingCommentId, setPendingCommentId] = useState<string | null>(null);
   const [saving, startTransition] = useTransition();
-
-  // Card-scoped Realtime subscription: comments made by other clients viewing
-  // the same card appear here without a refresh.
-  useEffect(
-    () =>
-      subscribeToTables(createClient(), {
-        channelName: `comments-${cardId}`,
-        bindings: [
-          {
-            table: "comments",
-            filter: `card_id=eq.${cardId}`,
-            onChange: (payload) => {
-              setComments((prev) =>
-                reconcileComments(
-                  prev,
-                  payload as RealtimePostgresChangesPayload<CommentRow>,
-                ),
-              );
-            },
-          },
-        ],
-      }),
-    [cardId],
-  );
 
   const showCountdown =
     input.length > MAX_COMMENT_LENGTH - COUNTDOWN_THRESHOLD;
@@ -87,9 +60,16 @@ export function CommentsField({
         return;
       }
       setInput("");
-      // The realtime echo also appends this comment; clearing the input here
-      // makes the create feel instant rather than waiting for the round-trip.
-      router.refresh();
+      const { comment } = result;
+      if (comment) {
+        // Shows it ahead of the live echo.
+        setComments((current) =>
+          reconcileComments(current, {
+            eventType: "INSERT",
+            new: comment,
+          } as RealtimePostgresChangesPayload<CommentRow>),
+        );
+      }
     });
   }
 
@@ -103,13 +83,10 @@ export function CommentsField({
         setPendingCommentId(null);
         return;
       }
-      // The realtime echo also drops the comment; removing it here keeps the
-      // UI in sync without waiting for the round-trip.
       setComments((prev) =>
         prev.filter((existing) => existing.id !== comment.id),
       );
       setPendingCommentId(null);
-      router.refresh();
     });
   }
 
@@ -118,6 +95,11 @@ export function CommentsField({
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">
         Comments
       </p>
+
+      {status === "error" && (
+        <ThreadError message="Couldn't load comments." onRetry={reload} />
+      )}
+      {status === "loading" && <SkeletonRows label="Loading comments" />}
 
       <div className="space-y-2">
         {comments.map((comment) => {

@@ -1,75 +1,71 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useState, useTransition } from "react";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import { createClient } from "@/lib/supabase/client";
 import {
   createChecklistItem,
   deleteChecklistItem,
   toggleChecklistItem,
 } from "@/lib/checklist/actions";
 import { reconcileChecklistItems } from "@/lib/realtime/reconcile";
-import { subscribeToTables } from "@/lib/realtime/subscribe";
-import { MAX_CHECKLIST_CONTENT_LENGTH } from "@/lib/checklist/service";
+import { useCardThread } from "@/lib/realtime/useCardThread";
+import {
+  listChecklistItems,
+  MAX_CHECKLIST_CONTENT_LENGTH,
+} from "@/lib/checklist/service";
+import { ThreadError } from "@/components/board/card-detail/thread-error";
+import { SkeletonRows } from "@/components/ui/skeleton-rows";
 import type { ChecklistItemRow } from "@/types";
 
 const COUNTDOWN_THRESHOLD = 40;
 
 // Checklist for a single card, shown inside the card detail modal. Appends new
-// items at the end (whole-integer positions), toggles complete with an
-// optimistic update, deletes on hover. Completion state persists and syncs to
-// other clients viewing the same card via a card-scoped Postgres Changes
-// subscription. Local state resyncs from fresh server props during render.
-export function ChecklistField({
-  cardId,
-  items: initialItems,
-}: {
-  cardId: string;
-  items: ChecklistItemRow[];
-}) {
-  const router = useRouter();
-  const [items, setItems] = useState(initialItems);
-  const [prevInitial, setPrevInitial] = useState(initialItems);
-
-  // Server props are the source of truth after any refresh; resync during
-  // render (the same sanctioned pattern as the board view) so a completed
-  // toggle is confirmed by server data rather than only the optimistic write.
-  if (initialItems !== prevInitial) {
-    setPrevInitial(initialItems);
-    setItems(initialItems);
-  }
+// items at the end (whole-integer positions), toggles complete optimistically,
+// deletes on hover. The items load when the card opens and stay in step with
+// other clients viewing the same card.
+export function ChecklistField({ cardId }: { cardId: string }) {
+  const {
+    rows: items,
+    setRows: setItems,
+    status,
+    reload,
+  } = useCardThread({
+    cardId,
+    table: "checklist_items",
+    load: listChecklistItems,
+    reconcile: reconcileChecklistItems,
+  });
 
   const [input, setInput] = useState("");
   const [error, setError] = useState<string | null>(null);
-  const [pendingItemId, setPendingItemId] = useState<string | null>(null);
+  // The checkbox state of items with a write in flight. It is kept apart from
+  // the loaded rows so that a reload cannot undo it, and so that a failed write
+  // only has to be forgotten.
+  const [pending, setPending] = useState<Record<string, boolean>>({});
   const [saving, startTransition] = useTransition();
 
-  // Card-scoped Realtime subscription: checklist changes made by other clients
-  // viewing the same card appear here without a refresh.
-  useEffect(
-    () =>
-      subscribeToTables(createClient(), {
-        channelName: `checklist-${cardId}`,
-        bindings: [
-          {
-            table: "checklist_items",
-            filter: `card_id=eq.${cardId}`,
-            onChange: (payload) => {
-              setItems((prev) =>
-                reconcileChecklistItems(
-                  prev,
-                  payload as RealtimePostgresChangesPayload<ChecklistItemRow>,
-                ),
-              );
-            },
-          },
-        ],
-      }),
-    [cardId],
-  );
+  const isComplete = (item: ChecklistItemRow) =>
+    pending[item.id] ?? item.is_complete;
 
-  const completed = items.filter((item) => item.is_complete).length;
+  function settle(itemId: string) {
+    setPending((current) => {
+      const next = { ...current };
+      delete next[itemId];
+      return next;
+    });
+  }
+
+  // Puts a row this client just wrote in the list, ahead of the live echo.
+  function upsertItem(item: ChecklistItemRow) {
+    setItems((current) =>
+      reconcileChecklistItems(current, {
+        eventType: "UPDATE",
+        new: item,
+      } as RealtimePostgresChangesPayload<ChecklistItemRow>),
+    );
+  }
+
+  const completed = items.filter(isComplete).length;
   const showCountdown = input.length > MAX_CHECKLIST_CONTENT_LENGTH - COUNTDOWN_THRESHOLD;
 
   function addItem() {
@@ -90,59 +86,36 @@ export function ChecklistField({
         return;
       }
       setInput("");
-      // The realtime echo also appends this item; setting it here makes the
-      // create feel instant rather than waiting for the round-trip.
-      router.refresh();
+      if (result.item) upsertItem(result.item);
     });
   }
 
   function toggleItem(item: ChecklistItemRow) {
-    const previous = item.is_complete;
+    const next = !isComplete(item);
     setError(null);
-    setPendingItemId(item.id);
-
-    // Optimistic flip; roll back to the prior state if the write fails.
-    setItems((prev) =>
-      prev.map((existing) =>
-        existing.id === item.id
-          ? { ...existing, is_complete: !previous }
-          : existing,
-      ),
-    );
+    setPending((current) => ({ ...current, [item.id]: next }));
 
     startTransition(async () => {
-      const result = await toggleChecklistItem(item.id, !previous);
-      if (result.error) {
-        setError(result.error);
-        setItems((prev) =>
-          prev.map((existing) =>
-            existing.id === item.id
-              ? { ...existing, is_complete: previous }
-              : existing,
-          ),
-        );
-      } else {
-        router.refresh();
-      }
-      setPendingItemId(null);
+      const result = await toggleChecklistItem(item.id, next);
+      if (result.error) setError(result.error);
+      else if (result.item) upsertItem(result.item);
+      settle(item.id);
     });
   }
 
   function removeItem(item: ChecklistItemRow) {
     setError(null);
-    setPendingItemId(item.id);
+    setPending((current) => ({ ...current, [item.id]: isComplete(item) }));
     startTransition(async () => {
       const result = await deleteChecklistItem(item.id);
       if (result.error) {
         setError(result.error);
-        setPendingItemId(null);
-        return;
+      } else {
+        setItems((current) =>
+          current.filter((existing) => existing.id !== item.id),
+        );
       }
-      // The realtime echo also drops the item; removing it here keeps the UI
-      // in sync without waiting for the round-trip.
-      setItems((prev) => prev.filter((existing) => existing.id !== item.id));
-      setPendingItemId(null);
-      router.refresh();
+      settle(item.id);
     });
   }
 
@@ -175,6 +148,11 @@ export function ChecklistField({
         </div>
       )}
 
+      {status === "error" && (
+        <ThreadError message="Couldn't load the checklist." onRetry={reload} />
+      )}
+      {status === "loading" && <SkeletonRows label="Loading checklist" />}
+
       <ul className="space-y-1">
         {items.map((item) => (
           <li
@@ -183,22 +161,22 @@ export function ChecklistField({
           >
             <input
               type="checkbox"
-              checked={item.is_complete}
+              checked={isComplete(item)}
               aria-label={item.content}
-              disabled={pendingItemId === item.id}
+              disabled={item.id in pending}
               onChange={() => toggleItem(item)}
               className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--color-border)] text-[var(--color-success)] focus:ring-[var(--color-success)] disabled:opacity-50"
             />
             <span
               className={`flex-1 break-words text-sm ${
-                item.is_complete
+                isComplete(item)
                   ? "text-[var(--color-text-secondary)] line-through"
                   : "text-[var(--color-text-primary)]"
               }`}
             >
               {item.content}
             </span>
-            {pendingItemId === item.id ? (
+            {item.id in pending ? (
               <span className="mt-1 inline-block h-3 w-3 shrink-0 animate-spin rounded-full border-[1.5px] border-[var(--color-text-secondary)] border-t-transparent" />
             ) : (
               <button

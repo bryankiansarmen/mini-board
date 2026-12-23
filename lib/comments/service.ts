@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readAllRows } from "@/lib/shared/read-all";
 import type { CommentRow } from "@/types";
 
 // Comment operations, extracted out of the server actions so integration tests
@@ -8,6 +9,8 @@ import type { CommentRow } from "@/types";
 // path.
 
 export const MAX_COMMENT_LENGTH = 2000;
+
+const PAGE_SIZE = 1000;
 
 export type CommentResult =
   | { ok: true; comment: CommentRow; boardId: string }
@@ -39,6 +42,22 @@ async function resolveBoardId(
   }
 
   return { ok: true, boardId: column.board_id };
+}
+
+// Every comment on the card, oldest first. Throws when the read fails.
+export async function listComments(
+  supabase: SupabaseClient,
+  cardId: string,
+): Promise<CommentRow[]> {
+  return readAllRows<CommentRow>((from) =>
+    supabase
+      .from("comments")
+      .select("*", from === 0 ? { count: "exact" } : {})
+      .eq("card_id", cardId)
+      .order("created_at")
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1),
+  );
 }
 
 export async function createComment(

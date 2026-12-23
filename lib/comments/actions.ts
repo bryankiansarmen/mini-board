@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getActionContext } from "@/lib/auth/action-context";
+import type { CommentRow } from "@/types";
 import {
   createComment as createCommentService,
   deleteComment as deleteCommentService,
@@ -15,7 +16,7 @@ import {
 export async function createComment(
   cardId: string,
   body: string,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; comment?: CommentRow }> {
   const context = await getActionContext("add a comment");
   if (!context.ok) {
     return { error: context.error };
@@ -32,7 +33,7 @@ export async function createComment(
   }
 
   revalidatePath(`/boards/${result.boardId}`);
-  return {};
+  return { comment: result.comment };
 }
 
 export async function deleteComment(

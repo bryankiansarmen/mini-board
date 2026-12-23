@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { readAllRows } from "@/lib/shared/read-all";
 import type { ChecklistItemRow } from "@/types";
 
 // Checklist item operations, extracted out of the server actions so integration
@@ -8,6 +9,8 @@ import type { ChecklistItemRow } from "@/types";
 // in the MVP), so the append position is computed here, not in the UI.
 
 export const MAX_CHECKLIST_CONTENT_LENGTH = 200;
+
+const PAGE_SIZE = 1000;
 
 export type ChecklistResult =
   | { ok: true; item: ChecklistItemRow; boardId: string }
@@ -39,6 +42,22 @@ async function resolveBoardId(
   }
 
   return { ok: true, boardId: column.board_id };
+}
+
+// Every item on the card, in list order. Throws when the read fails.
+export async function listChecklistItems(
+  supabase: SupabaseClient,
+  cardId: string,
+): Promise<ChecklistItemRow[]> {
+  return readAllRows<ChecklistItemRow>((from) =>
+    supabase
+      .from("checklist_items")
+      .select("*", from === 0 ? { count: "exact" } : {})
+      .eq("card_id", cardId)
+      .order("position")
+      .order("id")
+      .range(from, from + PAGE_SIZE - 1),
+  );
 }
 
 export async function createChecklistItem(

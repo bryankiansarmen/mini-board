@@ -2,12 +2,7 @@
 
 import { useEffect } from "react";
 import FocusTrap from "focus-trap-react";
-import type {
-  CardRow,
-  ChecklistItemRow,
-  CommentRow,
-  MemberListItem,
-} from "@/types";
+import type { CardRow, MemberListItem } from "@/types";
 import { TitleField } from "@/components/board/card-detail/title-field";
 import { DescriptionField } from "@/components/board/card-detail/description-field";
 import { DueDateField } from "@/components/board/card-detail/due-date-field";
@@ -24,16 +19,12 @@ export function CardDetailModal({
   card,
   members,
   labelSuggestions,
-  checklistItems,
-  comments,
   currentUserId,
   onClose,
 }: {
   card: CardRow;
   members: MemberListItem[];
   labelSuggestions: string[];
-  checklistItems: ChecklistItemRow[];
-  comments: CommentRow[];
   currentUserId: string;
   onClose: () => void;
 }) {
@@ -79,12 +70,8 @@ export function CardDetailModal({
               <AssigneeField card={card} members={members} />
             </div>
             <LabelsField card={card} suggestions={labelSuggestions} />
-            <ChecklistField cardId={card.id} items={checklistItems} />
-            <CommentsField
-              cardId={card.id}
-              comments={comments}
-              currentUserId={currentUserId}
-            />
+            <ChecklistField cardId={card.id} />
+            <CommentsField cardId={card.id} currentUserId={currentUserId} />
           </div>
 
           <div className="mt-6 flex justify-end">

@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getActionContext } from "@/lib/auth/action-context";
+import type { ChecklistItemRow } from "@/types";
 import {
   createChecklistItem as createChecklistItemService,
   toggleChecklistItem as toggleChecklistItemService,
@@ -16,7 +17,7 @@ import {
 export async function createChecklistItem(
   cardId: string,
   content: string,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; item?: ChecklistItemRow }> {
   const context = await getActionContext("add a checklist item");
   if (!context.ok) {
     return { error: context.error };
@@ -29,13 +30,13 @@ export async function createChecklistItem(
   }
 
   revalidatePath(`/boards/${result.boardId}`);
-  return {};
+  return { item: result.item };
 }
 
 export async function toggleChecklistItem(
   itemId: string,
   isComplete: boolean,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; item?: ChecklistItemRow }> {
   const context = await getActionContext("update a checklist item");
   if (!context.ok) {
     return { error: context.error };
@@ -51,7 +52,7 @@ export async function toggleChecklistItem(
   }
 
   revalidatePath(`/boards/${result.boardId}`);
-  return {};
+  return { item: result.item };
 }
 
 export async function deleteChecklistItem(
