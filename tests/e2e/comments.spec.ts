@@ -75,11 +75,19 @@ async function generateInvite(
   return code!;
 }
 
+// Matches the posted comment only: while it is being submitted the textarea
+// holds the same text.
+function postedComment(
+  dialog: import("@playwright/test").Locator,
+  body: string,
+) {
+  return dialog.locator("p").and(dialog.getByText(body, { exact: true }));
+}
+
 // Locates the comment row containing `body` so its controls can be scoped
 // (several "Delete comment" buttons can coexist in the thread).
 function commentRow(dialog: import("@playwright/test").Locator, body: string) {
-  return dialog
-    .getByText(body, { exact: true })
+  return postedComment(dialog, body)
     .locator("xpath=ancestor::div[contains(@class, 'group')]");
 }
 
@@ -90,7 +98,7 @@ async function addComment(
 ) {
   await dialog.getByLabel("Add comment", { exact: true }).fill(body);
   await dialog.getByRole("button", { name: "Comment", exact: true }).click();
-  await expect(dialog.getByText(body, { exact: true })).toBeVisible();
+  await expect(postedComment(dialog, body)).toBeVisible();
 }
 
 test("comments persist across a reload", async ({ browser }) => {
@@ -132,8 +140,8 @@ test("comments persist across a reload", async ({ browser }) => {
 
   await page.getByText("Comment Card", { exact: true }).click();
   await expect(dialog).toBeVisible();
-  await expect(dialog.getByText("Alpha comment", { exact: true })).toBeVisible();
-  await expect(dialog.getByText("Beta comment", { exact: true })).toBeVisible();
+  await expect(postedComment(dialog, "Alpha comment")).toBeVisible();
+  await expect(postedComment(dialog, "Beta comment")).toBeVisible();
 
   await context.close();
 });
@@ -168,13 +176,13 @@ test("a comment can be deleted by its author", async ({ browser }) => {
 
   // Hover the row so the delete button (group-hover opacity) is visible, then
   // click it scoped to the comment's own row.
-  await dialog.getByText("Remove me", { exact: true }).hover();
+  await postedComment(dialog, "Remove me").hover();
   await commentRow(dialog, "Remove me")
     .getByRole("button", { name: "Delete comment" })
     .click();
 
   await expect(dialog.getByText("Remove me", { exact: true })).toHaveCount(0);
-  await expect(dialog.getByText("Keep me", { exact: true })).toBeVisible();
+  await expect(postedComment(dialog, "Keep me")).toBeVisible();
 
   await context.close();
 });
@@ -230,7 +238,7 @@ test("a comment added in one context appears in another, and only its author can
   // Realtime, within a bounded wait and with no manual refresh.
   await ownerDialog.getByLabel("Add comment", { exact: true }).fill("Owner's comment");
   await ownerDialog.getByRole("button", { name: "Comment", exact: true }).click();
-  await expect(ownerDialog.getByText("Owner's comment", { exact: true })).toBeVisible();
+  await expect(postedComment(ownerDialog, "Owner's comment")).toBeVisible();
 
   const ownerComment = commentRow(memberDialog, "Owner's comment");
   await expect(ownerComment).toBeVisible({ timeout: 15_000 });
@@ -244,11 +252,11 @@ test("a comment added in one context appears in another, and only its author can
   // disappear in real time.
   await memberDialog.getByLabel("Add comment", { exact: true }).fill("Member's comment");
   await memberDialog.getByRole("button", { name: "Comment", exact: true }).click();
-  await expect(
-    ownerDialog.getByText("Member's comment", { exact: true }),
-  ).toBeVisible({ timeout: 15_000 });
+  await expect(postedComment(ownerDialog, "Member's comment")).toBeVisible({
+    timeout: 15_000,
+  });
 
-  await memberDialog.getByText("Member's comment", { exact: true }).hover();
+  await postedComment(memberDialog, "Member's comment").hover();
   await commentRow(memberDialog, "Member's comment")
     .getByRole("button", { name: "Delete comment" })
     .click();
@@ -260,7 +268,7 @@ test("a comment added in one context appears in another, and only its author can
     ownerDialog.getByText("Member's comment", { exact: true }),
   ).toHaveCount(0, { timeout: 15_000 });
   // The owner's comment survives the member's deletions.
-  await expect(ownerDialog.getByText("Owner's comment", { exact: true })).toBeVisible();
+  await expect(postedComment(ownerDialog, "Owner's comment")).toBeVisible();
 
   await ownerContext.close();
   await memberContext.close();

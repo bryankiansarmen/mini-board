@@ -132,6 +132,12 @@ test("column can be dragged to reorder and the order survives a reload", async (
   const toDoBox = await toDo.boundingBox();
   expect(doingBox).not.toBeNull();
   expect(toDoBox).not.toBeNull();
+  // The new order shows before it is saved, so wait for the save itself.
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      "next-action" in response.request().headers(),
+  );
   await page.mouse.move(doingBox!.x + doingBox!.width / 2, doingBox!.y + 10);
   await page.mouse.down();
   await page.mouse.move(
@@ -145,6 +151,7 @@ test("column can be dragged to reorder and the order survives a reload", async (
   await expect(headings).toHaveText(["Doing", "To Do", "Done"]);
 
   // Persisted after a hard reload.
+  await saved;
   await page.reload();
   await expect(
     page.getByRole("button", { name: "Create column" }),
