@@ -19,6 +19,74 @@ async function deleteColumnAs(page: Page, heading: string) {
   await page.getByRole("button", { name: "Delete column" }).click();
 }
 
+// Routes the page's Realtime sockets so that they can be cut and refused.
+// Routing only applies to sockets opened afterwards, so reload after calling.
+async function controlRealtime(page: Page) {
+  let offline = false;
+  const sockets: WebSocketRoute[] = [];
+  await page.routeWebSocket(/realtime\/v1\/websocket/, (socket) => {
+    if (offline) {
+      void socket.close({ code: 4000 });
+      return;
+    }
+    socket.connectToServer();
+    sockets.push(socket);
+  });
+  return {
+    block: async () => {
+      offline = true;
+      await Promise.all(
+        sockets.splice(0).map((socket) => socket.close({ code: 4000 })),
+      );
+    },
+    allow: () => {
+      offline = false;
+    },
+  };
+}
+
+// Counts the board refetches that router.refresh() makes.
+function countRefetches(page: Page) {
+  const seen = { count: 0 };
+  page.on("request", (request) => {
+    const headers = request.headers();
+    if (
+      request.method() === "GET" &&
+      headers["rsc"] &&
+      !headers["next-router-prefetch"] &&
+      request.url().includes("/boards/")
+    ) {
+      seen.count += 1;
+    }
+  });
+  return seen;
+}
+
+// Records whether the banner is ever removed, however briefly.
+async function watchBanner(page: Page) {
+  await page.evaluate((text) => {
+    const state = window as unknown as { bannerDropped: boolean };
+    state.bannerDropped = false;
+    new MutationObserver(() => {
+      if (!document.body.textContent?.includes(text)) {
+        state.bannerDropped = true;
+      }
+    }).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+  }, BANNER);
+  return () =>
+    page.evaluate(
+      () => (window as unknown as { bannerDropped: boolean }).bannerDropped,
+    );
+}
+
+function connectionBanner(page: Page) {
+  return page.getByRole("status").filter({ hasText: BANNER });
+}
+
 async function openCard(page: Page, title: string) {
   await page.getByText(title, { exact: true }).click();
   await expect(
@@ -142,36 +210,91 @@ test("recovers changes missed while disconnected", async ({ browser }) => {
   const { owner, member, ownerContext, memberContext } =
     await setupSharedBoard(browser, ["To Do"]);
 
-  // Routing only applies to sockets opened afterwards, hence the reload.
-  let offline = false;
-  const sockets: WebSocketRoute[] = [];
-  await member.routeWebSocket(/realtime\/v1\/websocket/, (socket) => {
-    if (offline) {
-      void socket.close({ code: 4000 });
-      return;
-    }
-    socket.connectToServer();
-    sockets.push(socket);
-  });
+  const realtime = await controlRealtime(member);
   await member.reload();
+  const refetches = countRefetches(member);
   await expect(member.locator('[data-realtime="SUBSCRIBED"]')).toBeVisible({
     timeout: 15_000,
   });
-  const banner = member.getByRole("status").filter({ hasText: BANNER });
+  const banner = connectionBanner(member);
   await expect(banner).toHaveCount(0);
+  // Nothing was missed, so an ordinary first connection refetches nothing.
+  await member.waitForTimeout(1_000);
+  expect(refetches.count).toBe(0);
 
-  offline = true;
-  await Promise.all(sockets.map((socket) => socket.close({ code: 4000 })));
+  await realtime.block();
   await expect(banner).toBeVisible({ timeout: 15_000 });
 
   await addCard(owner, "To Do", "Missed You");
   await expect(column(member, "To Do").getByText("Missed You")).toHaveCount(0);
 
-  offline = false;
+  realtime.allow();
   await expect(cardTitles(member, "To Do")).toHaveText(["Missed You"], {
     timeout: 30_000,
   });
   await expect(banner).toHaveCount(0);
+
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("recovers changes missed before the first connection", async ({
+  browser,
+}) => {
+  const { owner, member, ownerContext, memberContext } =
+    await setupSharedBoard(browser, ["To Do"]);
+
+  const realtime = await controlRealtime(member);
+  await realtime.block();
+  await member.reload();
+  const banner = connectionBanner(member);
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+
+  await addCard(owner, "To Do", "Missed You");
+  await expect(column(member, "To Do").getByText("Missed You")).toHaveCount(0);
+
+  realtime.allow();
+  await expect(cardTitles(member, "To Do")).toHaveText(["Missed You"], {
+    timeout: 30_000,
+  });
+  await expect(banner).toHaveCount(0);
+
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("keeps the banner up when the columns change while disconnected", async ({
+  browser,
+}) => {
+  const { member, ownerContext, memberContext } = await setupSharedBoard(
+    browser,
+    ["To Do"],
+  );
+
+  const realtime = await controlRealtime(member);
+  await member.reload();
+  await expect(member.locator('[data-realtime="SUBSCRIBED"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  await realtime.block();
+  const banner = connectionBanner(member);
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+  const bannerDropped = await watchBanner(member);
+
+  // The member's own column arrives through the Server Action response, which
+  // restarts the subscription while it is still unreachable.
+  await member.getByLabel("Column title").fill("Added Offline");
+  await member.getByRole("button", { name: "Create column" }).click();
+  await expect(
+    member.getByRole("heading", { level: 3, name: "Added Offline" }),
+  ).toBeVisible();
+  await member.waitForTimeout(1_000);
+
+  expect(await bannerDropped()).toBe(false);
+  await expect(banner).toBeVisible();
+
+  realtime.allow();
+  await expect(banner).toHaveCount(0, { timeout: 30_000 });
 
   await ownerContext.close();
   await memberContext.close();

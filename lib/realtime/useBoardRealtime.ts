@@ -5,6 +5,7 @@ import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { useBoardStore } from "@/lib/store/board";
 import {
+  isConnectionLost,
   subscribeToTables,
   type RealtimeStatus,
   type TableBinding,
@@ -33,6 +34,7 @@ export function useBoardRealtime({
 }): RealtimeStatus {
   const [status, setStatus] = useState<RealtimeStatus>("CONNECTING");
   const subscribedBoard = useRef<string | null>(null);
+  const lostSinceSubscribed = useRef(false);
 
   // Resubscribe only when the *set* of columns changes, not on every render.
   // Sorting makes the key order-independent: adding/removing a column changes
@@ -80,19 +82,30 @@ export function useBoardRealtime({
       bindings,
       onStatus: (next) => {
         setStatus(next);
+        if (isConnectionLost(next)) lostSinceSubscribed.current = true;
         if (next !== "SUBSCRIBED") return;
         // Changes made while there was no live subscription are never
-        // delivered, whether the connection dropped or the column set changed.
-        // Refetching leaves the column set stable, so this cannot loop.
-        if (subscribedBoard.current === boardId) onResubscribed();
+        // delivered: the connection dropped, the first attempt failed, or the
+        // column set changed. Refetching leaves the column set stable, so this
+        // cannot loop.
+        if (
+          subscribedBoard.current === boardId ||
+          lostSinceSubscribed.current
+        ) {
+          onResubscribed();
+        }
         subscribedBoard.current = boardId;
+        lostSinceSubscribed.current = false;
       },
     });
 
     return () => {
       unsubscribe();
       // The next channel has not joined yet, so stop reporting the old status.
-      setStatus("CONNECTING");
+      // A lost connection stays reported until a channel joins again.
+      setStatus((current) =>
+        isConnectionLost(current) ? current : "CONNECTING",
+      );
     };
     // columnKey encodes the full column-id set, so it is the correct dependency
     // for resubscribing when that set changes.

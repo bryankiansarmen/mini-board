@@ -1,23 +1,32 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { subscribeToTables } from "@/lib/realtime/subscribe";
 
 function createFakeClient() {
   const calls: string[] = [];
-  let statusCallback: (status: string) => void = () => {};
+  const statusCallbacks: ((status: string) => void)[] = [];
 
-  const channel = {
-    on: vi.fn(() => channel),
-    subscribe: vi.fn((callback: (status: string) => void) => {
-      calls.push("subscribe");
-      statusCallback = callback;
-      return channel;
-    }),
-  };
+  function createFakeChannel() {
+    const fakeChannel = {
+      on: vi.fn(() => fakeChannel),
+      subscribe: vi.fn((callback: (status: string) => void) => {
+        calls.push("subscribe");
+        statusCallbacks.push(callback);
+        return fakeChannel;
+      }),
+    };
+    return fakeChannel;
+  }
+
+  // The first channel exists up front so tests can inspect it directly.
+  const channel = createFakeChannel();
+  const channels: ReturnType<typeof createFakeChannel>[] = [];
 
   const createChannel = vi.fn(() => {
     calls.push("channel");
-    return channel;
+    const next = channels.length === 0 ? channel : createFakeChannel();
+    channels.push(next);
+    return next;
   });
   const removeChannel = vi.fn();
 
@@ -44,9 +53,12 @@ function createFakeClient() {
     client,
     calls,
     channel,
+    channels,
     createChannel,
     removeChannel,
-    emitStatus: (status: string) => statusCallback(status),
+    // Reports from the newest channel unless an earlier one is named.
+    emitStatus: (status: string, index = statusCallbacks.length - 1) =>
+      statusCallbacks[index](status),
   };
 }
 
@@ -180,5 +192,121 @@ describe("subscribeToTables", () => {
     await flush();
 
     expect(onStatus).toHaveBeenCalledTimes(0);
+  });
+});
+
+describe("subscribeToTables retries", () => {
+  beforeEach(() => {
+    vi.useFakeTimers();
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  // Runs the pending authentication ticks without reaching a retry delay.
+  const settle = () => vi.advanceTimersByTimeAsync(10);
+
+  async function subscribe(fake = createFakeClient()) {
+    const onStatus = vi.fn();
+    const unsubscribe = subscribeToTables(fake.client, {
+      channelName: "board-1",
+      bindings,
+      onStatus,
+    });
+    await settle();
+    return { fake, onStatus, unsubscribe };
+  }
+
+  it("retries after an authentication rejection", async () => {
+    const fake = createFakeClient();
+    vi.spyOn(fake.client.auth, "getSession").mockRejectedValueOnce(
+      new Error("offline"),
+    );
+    const { onStatus } = await subscribe(fake);
+    expect(fake.createChannel).toHaveBeenCalledTimes(0);
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    fake.emitStatus("SUBSCRIBED");
+
+    expect(fake.createChannel).toHaveBeenCalledTimes(1);
+    expect(onStatus.mock.calls).toEqual([["CHANNEL_ERROR"], ["SUBSCRIBED"]]);
+  });
+
+  it("retries with a new channel after an unrequested close", async () => {
+    const { fake, onStatus, unsubscribe } = await subscribe();
+    fake.emitStatus("SUBSCRIBED");
+    fake.emitStatus("CLOSED");
+
+    await vi.advanceTimersByTimeAsync(1_100);
+    expect(fake.createChannel).toHaveBeenCalledTimes(2);
+    fake.emitStatus("SUBSCRIBED");
+
+    // No status in between, so a lost connection stays reported as lost.
+    expect(onStatus.mock.calls).toEqual([
+      ["SUBSCRIBED"],
+      ["CLOSED"],
+      ["SUBSCRIBED"],
+    ]);
+    // The closed channel is already gone from the client. Removing it again
+    // would also drop its replacement, which has the same topic.
+    unsubscribe();
+    expect(fake.removeChannel.mock.calls).toEqual([[fake.channels[1]]]);
+  });
+
+  it("ignores later statuses from a closed channel", async () => {
+    const { fake, onStatus } = await subscribe();
+    fake.emitStatus("CLOSED", 0);
+    fake.emitStatus("CHANNEL_ERROR", 0);
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(fake.createChannel).toHaveBeenCalledTimes(2);
+    expect(onStatus.mock.calls).toEqual([["CLOSED"]]);
+  });
+
+  it("waits longer after each failure, up to 30 seconds", async () => {
+    const { fake } = await subscribe();
+
+    for (const delay of [1_000, 2_000, 4_000, 8_000, 16_000, 30_000, 30_000]) {
+      const created = fake.channels.length;
+      fake.emitStatus("CLOSED");
+      await vi.advanceTimersByTimeAsync(delay - 100);
+      expect(fake.channels).toHaveLength(created);
+      await vi.advanceTimersByTimeAsync(200);
+      expect(fake.channels).toHaveLength(created + 1);
+    }
+  });
+
+  it("starts from the shortest delay again once subscribed", async () => {
+    const { fake } = await subscribe();
+    fake.emitStatus("CLOSED");
+    await vi.advanceTimersByTimeAsync(1_100);
+    fake.emitStatus("SUBSCRIBED");
+    fake.emitStatus("CLOSED");
+
+    await vi.advanceTimersByTimeAsync(1_100);
+
+    expect(fake.channels).toHaveLength(3);
+  });
+
+  it("does not retry after unsubscribe", async () => {
+    const { fake, unsubscribe } = await subscribe();
+    fake.emitStatus("CLOSED");
+    unsubscribe();
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(fake.createChannel).toHaveBeenCalledTimes(1);
+  });
+
+  it("leaves errors and timeouts to the library's own retry", async () => {
+    const { fake } = await subscribe();
+    fake.emitStatus("CHANNEL_ERROR");
+    fake.emitStatus("TIMED_OUT");
+
+    await vi.advanceTimersByTimeAsync(60_000);
+
+    expect(fake.createChannel).toHaveBeenCalledTimes(1);
   });
 });
