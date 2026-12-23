@@ -3,6 +3,7 @@ import {
   calculateInsertPosition,
   type Positioned,
 } from "@/lib/columns/position";
+import { sortCards } from "@/lib/realtime/reconcile";
 
 // Card drag-and-drop position logic. `position` is a float; dropping a card
 // inserts a fractional value between its new neighbors instead of shifting
@@ -40,16 +41,21 @@ export function computeCardMove(
   // Dropping a card onto itself is always a no-op.
   if (overCardId === activeCardId) return null;
 
-  const dest = cards
-    .filter((c) => c.column_id === targetColumnId && c.id !== activeCardId)
-    .sort((a, b) => a.position - b.position);
+  const column = sortCards(
+    cards.filter((c) => c.column_id === targetColumnId),
+  );
+  const dest = column.filter((c) => c.id !== activeCardId);
 
-  let targetIndex: number;
-  if (overCardId) {
-    const idx = dest.findIndex((c) => c.id === overCardId);
-    targetIndex = idx === -1 ? dest.length : idx;
-  } else {
-    targetIndex = dest.length;
+  let targetIndex = dest.length;
+  const overIndex = dest.findIndex((c) => c.id === overCardId);
+  if (overIndex !== -1) {
+    // Dragging down within a column lands after the target, anything else
+    // lands before it.
+    const activeIndex = column.findIndex((c) => c.id === activeCardId);
+    const movingDown =
+      activeIndex !== -1 &&
+      activeIndex < column.findIndex((c) => c.id === overCardId);
+    targetIndex = movingDown ? overIndex + 1 : overIndex;
   }
 
   // The resulting ordered list for the target column after the move.
@@ -61,12 +67,9 @@ export function computeCardMove(
 
   // No-op when the card already occupies exactly this position.
   if (active.column_id === targetColumnId) {
-    const source = cards
-      .filter((c) => c.column_id === active.column_id)
-      .sort((a, b) => a.position - b.position);
     const sameOrder =
-      source.length === result.length &&
-      source.every((c, i) => c.id === result[i]?.id);
+      column.length === result.length &&
+      column.every((c, i) => c.id === result[i]?.id);
     if (sameOrder) return null;
   }
 

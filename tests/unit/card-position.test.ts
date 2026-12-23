@@ -85,14 +85,9 @@ describe("computeCardMove", () => {
     expect(move).toEqual({ columnId: "col-1", position: -1 });
   });
 
-  it("returns null when the drop does not change the order", () => {
-    const cards = [
-      card("a", "col-1", 0),
-      card("b", "col-1", 1),
-      card("c", "col-1", 2),
-    ];
-    // Dropping b over c, the card immediately after it, lands b back in
-    // its current slot, so the order is unchanged: no DB write needed.
-    expect(computeCardMove(cards, "b", "col-1", "c")).toBeNull();
+  it("drops after the target when dragging down a column", () => {
+    const cards = [card("a", "c1", 0), card("b", "c1", 1), card("c", "c1", 2)];
+    expect(computeCardMove(cards, "b", "c1", "c")).toEqual({ columnId: "c1", position: 3 });
+    expect(computeCardMove(cards, "a", "c1", "b")).toEqual({ columnId: "c1", position: 1.5 });
   });
 });

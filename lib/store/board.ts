@@ -4,14 +4,18 @@ import type { CardRow, ColumnRow } from "@/types";
 import {
   reconcileCardList,
   reconcileColumnList,
+  sortCards,
+  sortColumns,
 } from "@/lib/realtime/reconcile";
 
 // Board card + column state, framework-agnostic with no React imports (a lint
 // rule enforces this). Holds the flat lists for the current board so
-// drag-and-drop can apply optimistic updates immediately and roll back on a
-// failed DB write, and so Realtime events can be reconciled in place. Server
-// props are the source of truth after any mutation; the board view hydrates
-// this store during render whenever the props change.
+// drag-and-drop can apply optimistic updates immediately and revert the one
+// item whose DB write failed, and so Realtime events can be reconciled in
+// place. Server props are the source of truth after any mutation; the board
+// view hydrates this store during render whenever the props change.
+export type CardPlace = { columnId: string; position: number };
+
 type BoardCardsState = {
   cards: CardRow[];
   columns: ColumnRow[];
@@ -22,7 +26,17 @@ type BoardCardsState = {
     columnId: string,
     position: number,
   ) => void;
-  rollbackCards: (cards: CardRow[]) => void;
+  revertCardMove: (
+    cardId: string,
+    attempted: CardPlace,
+    previous: CardPlace,
+  ) => void;
+  moveColumnOptimistic: (columnId: string, position: number) => void;
+  revertColumnMove: (
+    columnId: string,
+    attempted: number,
+    previous: number,
+  ) => void;
   reconcileCard: (
     payload: RealtimePostgresChangesPayload<CardRow>,
   ) => void;
@@ -40,14 +54,53 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
 
   moveCardOptimistic: (cardId, columnId, position) =>
     set((state) => ({
-      cards: state.cards.map((card) =>
-        card.id === cardId
-          ? { ...card, column_id: columnId, position }
-          : card,
+      cards: sortCards(
+        state.cards.map((card) =>
+          card.id === cardId
+            ? { ...card, column_id: columnId, position }
+            : card,
+        ),
       ),
     })),
 
-  rollbackCards: (cards) => set({ cards }),
+  // Reverts apply only while the row still sits where this client put it, so a
+  // teammate's later move is never overwritten.
+  revertCardMove: (cardId, attempted, previous) =>
+    set((state) => ({
+      cards: sortCards(
+        state.cards.map((card) =>
+          card.id === cardId &&
+          card.column_id === attempted.columnId &&
+          card.position === attempted.position
+            ? {
+                ...card,
+                column_id: previous.columnId,
+                position: previous.position,
+              }
+            : card,
+        ),
+      ),
+    })),
+
+  moveColumnOptimistic: (columnId, position) =>
+    set((state) => ({
+      columns: sortColumns(
+        state.columns.map((column) =>
+          column.id === columnId ? { ...column, position } : column,
+        ),
+      ),
+    })),
+
+  revertColumnMove: (columnId, attempted, previous) =>
+    set((state) => ({
+      columns: sortColumns(
+        state.columns.map((column) =>
+          column.id === columnId && column.position === attempted
+            ? { ...column, position: previous }
+            : column,
+        ),
+      ),
+    })),
 
   reconcileCard: (payload) =>
     set((state) => ({

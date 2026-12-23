@@ -1,0 +1,111 @@
+import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  cardTitles,
+  createBoard,
+  dragCardTo,
+  failServerActions,
+  signUp,
+} from "./helpers";
+
+// Holds each Server Action request from a board page until releaseNext() is
+// called for it, then hands it on to any earlier route or the network.
+async function holdServerActions(page: Page) {
+  const held: (() => void)[] = [];
+  const handler = async (route: Route) => {
+    const request = route.request();
+    if (request.method() === "POST" && request.headers()["next-action"]) {
+      await new Promise<void>((resolve) => held.push(resolve));
+    }
+    await route.fallback();
+  };
+  await page.route(/\/boards\/.+/, handler);
+  return {
+    releaseNext: async () => {
+      await expect.poll(() => held.length).toBeGreaterThan(0);
+      held.shift()!();
+    },
+  };
+}
+
+async function setUpBoard(
+  page: Page,
+  columns: string[],
+  cards?: Record<string, string[]>,
+) {
+  await signUp(
+    page,
+    `e2e-moves-${Date.now()}-${test.info().workerIndex}-${test.info().line}@example.com`,
+  );
+  await createBoard(page, { columns, cards });
+}
+
+async function chooseFromMenu(page: Page, subject: string, item: string) {
+  await page.getByRole("button", { name: `Actions for ${subject}` }).click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+test("reordering within a column shows immediately", async ({ page }) => {
+  await setUpBoard(page, ["To Do"], { "To Do": ["One", "Two", "Three"] });
+  // Late Realtime echoes of the setup inserts would re-sort the list and hide
+  // a missing optimistic sort, so start from a clean page load.
+  await page.reload();
+  await expect(page.locator('[data-realtime="SUBSCRIBED"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  const hold = await holdServerActions(page);
+
+  await dragCardTo(
+    page,
+    "Three",
+    page.getByText("One", { exact: true }),
+  );
+
+  await expect(cardTitles(page, "To Do")).toHaveText(["Three", "One", "Two"]);
+  await hold.releaseNext();
+});
+
+test("a failed column move rolls back and shows a toast", async ({ page }) => {
+  await setUpBoard(page, ["To Do", "Done"]);
+  await failServerActions(page);
+
+  await chooseFromMenu(page, "To Do", "Move right");
+
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Couldn't reorder column" }),
+  ).toBeVisible();
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+    "To Do",
+    "Done",
+  ]);
+});
+
+test("one failed move does not undo another", async ({ page }) => {
+  await setUpBoard(page, ["To Do", "Done"], { "To Do": ["A", "B"] });
+  await failServerActions(page, { times: 1 });
+  // Registered last so it runs first: A's save cannot fail until B has moved.
+  const hold = await holdServerActions(page);
+
+  await chooseFromMenu(page, "A", "Move to Done");
+  await chooseFromMenu(page, "B", "Move to Done");
+  await expect(cardTitles(page, "Done")).toHaveText(["A", "B"]);
+
+  // B's save stays held, so what follows is this client's own state and not a
+  // server refresh that would repair a wrong rollback.
+  await hold.releaseNext();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Couldn't move card" }),
+  ).toBeVisible();
+  await expect(cardTitles(page, "To Do")).toHaveText(["A"]);
+  await expect(cardTitles(page, "Done")).toHaveText(["B"]);
+
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().method() === "POST" &&
+      response.request().headers()["next-action"] !== undefined,
+  );
+  await hold.releaseNext();
+  await (await saved).finished();
+  await page.reload();
+  await expect(cardTitles(page, "To Do")).toHaveText(["A"]);
+  await expect(cardTitles(page, "Done")).toHaveText(["B"]);
+});

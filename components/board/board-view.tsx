@@ -24,18 +24,10 @@ import { Column } from "@/components/board/column";
 import { DeleteColumnModal } from "@/components/board/delete-column-modal";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { ActivityFeed } from "@/components/board/activity-feed";
-import {
-  deleteColumn,
-  renormalizeColumnPositions,
-  reorderColumn,
-} from "@/lib/columns/actions";
+import { deleteColumn } from "@/lib/columns/actions";
 import { calculatePositionAt } from "@/lib/columns/position";
-import {
-  moveCard,
-  renormalizeCardPositions,
-} from "@/lib/cards/actions";
 import { computeCardMove } from "@/lib/cards/position";
-import { detectPositionDrift } from "@/lib/shared/normalize";
+import { useBoardMoves } from "@/lib/board/useBoardMoves";
 import { useBoardRealtime } from "@/lib/realtime/useBoardRealtime";
 import { useBoardPresence } from "@/lib/realtime/useBoardPresence";
 import { PresenceStack } from "@/components/board/presence-stack";
@@ -76,7 +68,7 @@ export function BoardView({
   // props) is the source of truth after any mutation, so when the props
   // change we resync during render (the React-recommended pattern, no effect).
   const [columns, setColumns] = useState(initialColumns);
-  const [prevInitial, setPrevInitial] = useState(initialColumns);
+  const [prevInitial, setPrevInitial] = useState<ColumnRow[] | null>(null);
   const [pendingDelete, setPendingDelete] = useState<ColumnRow | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, startDelete] = useTransition();
@@ -87,19 +79,17 @@ export function BoardView({
   // cards. The Zustand store stays as the optimistic-move engine only: the
   // render path does NOT subscribe to its cards slice, because a render-phase
   // store write would notify subscribers and trip React's "Cannot update a
-  // component while rendering a different component" error. Drag handlers
-  // read/write the store via getState() and mirror the result back into this
+  // component while rendering a different component" error. Moves read and
+  // write the store via getState() and mirror the result back into this
   // local state.
   const [cards, setCards] = useState(initialCards);
   const [prevCards, setPrevCards] = useState<CardRow[] | null>(null);
   const hydrateCards = useBoardStore((state) => state.hydrateCards);
   const hydrateColumns = useBoardStore((state) => state.hydrateColumns);
-  const moveCardOptimistic = useBoardStore((state) => state.moveCardOptimistic);
-  const rollbackCards = useBoardStore((state) => state.rollbackCards);
 
   // A null sentinel (not useState(initialCards)) guarantees the first render
-  // always resyncs: prevCards starts null, so initialCards !== prevCards fires
-  // on mount and again whenever the server props actually change.
+  // always resyncs: the previous value starts null, so the comparison fires on
+  // mount and again whenever the server props actually change.
   if (initialCards !== prevCards) {
     setPrevCards(initialCards);
     setCards(initialCards);
@@ -166,6 +156,13 @@ export function BoardView({
 
   const columnIds = columns.map((c) => c.id);
 
+  const { moveCardTo, moveColumnTo } = useBoardMoves({
+    boardId,
+    onCardsChange: setCards,
+    onColumnsChange: setColumns,
+    onError: showToast,
+  });
+
   // Board-scoped Realtime subscription: reconciles cards/columns events into
   // the store and mirrors the result into this local render state. The status
   // is exposed as a data attribute (not visual UI; the reconnection banner is
@@ -223,14 +220,15 @@ export function BoardView({
       return;
     }
 
-    void handleCardDragEnd(event);
+    handleCardDragEnd(event);
   }
 
-  async function handleCardDragEnd(event: DragEndEvent) {
+  function handleCardDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     if (!over) return;
 
     const overId = String(over.id);
+    const { cards, columns } = useBoardStore.getState();
 
     // Resolve the drop target. `over` can be a card, a column's card-drop
     // droppable (`column-drop-<id>`), or the column sortable itself.
@@ -261,52 +259,14 @@ export function BoardView({
     // No-op drop (card didn't change position), nothing to write.
     if (!move) return;
 
-    const previous = cards;
-
-    // Optimistic update: re-render instantly, then write to the DB. The store
-    // computes the moved list; mirror it into local render state.
-    moveCardOptimistic(String(active.id), move.columnId, move.position);
-    setCards(useBoardStore.getState().cards);
-
-    // A failed fetch rejects (throws) rather than returning { error }, so wrap
-    // the call to guarantee rollback either way.
-    let result: { error?: string };
-    try {
-      result = await moveCard(String(active.id), move.columnId, move.position);
-    } catch {
-      rollbackCards(previous);
-      setCards(previous);
-      showToast("Couldn't move card — your changes were reverted.");
-      return;
-    }
-
-    if (result.error) {
-      // Roll back to the last known-good position and surface a non-blocking
-      // error toast, never a silent failure.
-      rollbackCards(previous);
-      setCards(previous);
-      showToast(`Couldn't move card: ${result.error}`);
-      return;
-    }
-
-    // Position re-normalization: repeated midpoint drops between the same two
-    // neighbors eventually exhaust the gap. When the destination column has
-    // drifted within the threshold, re-normalize to whole-integer spacing
-    // (order unchanged) so future drops still have room.
-    const current = useBoardStore.getState().cards;
-    const targetPositions = current
-      .filter((card) => card.column_id === move.columnId)
-      .map((card) => card.position);
-    if (detectPositionDrift(targetPositions)) {
-      await renormalizeCardPositions(move.columnId);
-    }
-
-    router.refresh();
+    void moveCardTo(String(active.id), move);
   }
 
   function handleColumnDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
+
+    const { cards, columns } = useBoardStore.getState();
 
     // `over` may resolve to the column-drop droppable inside a column or even
     // a card; map it back to the owning column so column drags always target a
@@ -324,95 +284,43 @@ export function BoardView({
       }
     }
 
-    const oldIndex = columns.findIndex((c) => c.id === active.id);
-    const newIndex = columns.findIndex((c) => c.id === overColumnId);
-    if (oldIndex === -1 || newIndex === -1) return;
+    moveColumnToIndex(
+      String(active.id),
+      columns.findIndex((c) => c.id === overColumnId),
+    );
+  }
 
-    const previous = columns;
+  function moveColumnToIndex(columnId: string, newIndex: number) {
+    const { columns } = useBoardStore.getState();
+    const oldIndex = columns.findIndex((c) => c.id === columnId);
+    if (oldIndex === -1 || newIndex === oldIndex) return;
+    if (newIndex < 0 || newIndex >= columns.length) return;
+
     const reordered = arrayMove(columns, oldIndex, newIndex);
-    const newPosition = calculatePositionAt(reordered, newIndex);
+    void moveColumnTo(columnId, calculatePositionAt(reordered, newIndex));
+  }
 
-    // Optimistic update, roll back on failure.
-    setColumns(reordered);
-    reorderColumn(String(active.id), newPosition).then(async (result) => {
-      if (result.error) {
-        setColumns(previous);
-        showToast(`Couldn't reorder column: ${result.error}`);
-        return;
-      }
-      // Same drift guard as cards: exhaust the gap between two adjacent
-      // columns and the whole board re-normalizes to integer spacing.
-      const boardId = reordered[0]?.board_id;
-      if (
-        boardId &&
-        detectPositionDrift(reordered.map((column) => column.position))
-      ) {
-        await renormalizeColumnPositions(boardId);
-      }
-      router.refresh();
+  function handleMoveCard(cardId: string, targetColumnId: string) {
+    const { cards } = useBoardStore.getState();
+    const card = cards.find((c) => c.id === cardId);
+    if (!card || card.column_id === targetColumnId) return;
+
+    const targetCards = cards.filter((c) => c.column_id === targetColumnId);
+    void moveCardTo(cardId, {
+      columnId: targetColumnId,
+      position: calculatePositionAt(targetCards, targetCards.length),
     });
   }
 
-  async function handleMoveCard(cardId: string, targetColumnId: string) {
-    const activeCard = cards.find((c) => c.id === cardId);
-    if (!activeCard || activeCard.column_id === targetColumnId) return;
-
-    const targetCards = cards.filter((c) => c.column_id === targetColumnId);
-    const newPosition = calculatePositionAt(targetCards, targetCards.length);
-
-    const previous = cards;
-    moveCardOptimistic(cardId, targetColumnId, newPosition);
-    setCards(useBoardStore.getState().cards);
-
-    const result = await moveCard(cardId, targetColumnId, newPosition);
-    if (result.error) {
-      rollbackCards(previous);
-      setCards(previous);
-      showToast(`Couldn't move card: ${result.error}`);
-      return;
-    }
-
-    const current = useBoardStore.getState().cards;
-    const targetPositions = current
-      .filter((card) => card.column_id === targetColumnId)
-      .map((card) => card.position);
-    if (detectPositionDrift(targetPositions)) {
-      await renormalizeCardPositions(targetColumnId);
-    }
-
-    router.refresh();
-  }
-
-  async function handleMoveColumn(
-    columnId: string,
-    direction: "left" | "right",
-  ) {
+  function handleMoveColumn(columnId: string, direction: "left" | "right") {
+    const { columns } = useBoardStore.getState();
     const currentIndex = columns.findIndex((c) => c.id === columnId);
     if (currentIndex === -1) return;
-    const targetIndex =
-      direction === "left" ? currentIndex - 1 : currentIndex + 1;
-    if (targetIndex < 0 || targetIndex >= columns.length) return;
 
-    const previous = columns;
-    const reordered = arrayMove(columns, currentIndex, targetIndex);
-    const newPosition = calculatePositionAt(reordered, targetIndex);
-
-    setColumns(reordered);
-    const result = await reorderColumn(columnId, newPosition);
-    if (result.error) {
-      setColumns(previous);
-      showToast(`Couldn't reorder column: ${result.error}`);
-      return;
-    }
-
-    const boardId = reordered[0]?.board_id;
-    if (
-      boardId &&
-      detectPositionDrift(reordered.map((column) => column.position))
-    ) {
-      await renormalizeColumnPositions(boardId);
-    }
-    router.refresh();
+    moveColumnToIndex(
+      columnId,
+      direction === "left" ? currentIndex - 1 : currentIndex + 1,
+    );
   }
 
   function confirmDelete() {

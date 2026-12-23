@@ -47,6 +47,8 @@ function cardPayload(
   } as RealtimePostgresChangesPayload<CardRow>;
 }
 
+const store = () => useBoardStore.getState();
+
 describe("useBoardStore", () => {
   beforeEach(() => {
     // Reset to a pristine store between tests.
@@ -90,14 +92,44 @@ describe("useBoardStore", () => {
     expect(a?.position).toBe(0);
   });
 
-  it("rolls the whole card list back", () => {
-    const before = [card("a", "col-1", 0), card("b", "col-1", 1)];
-    const after = [card("a", "col-1", 0), card("b", "col-2", 1.5)];
+  it("re-sorts cards after an optimistic move", () => {
+    store().hydrateCards([card("a", "c1", 0), card("b", "c1", 1), card("c", "c1", 2)]);
+    store().moveCardOptimistic("c", "c1", 0.5);
+    expect(store().cards.map((c) => c.id)).toEqual(["a", "c", "b"]);
+  });
 
-    useBoardStore.getState().hydrateCards(after);
-    useBoardStore.getState().rollbackCards(before);
+  it("reverts only the failed card", () => {
+    store().hydrateCards([card("a", "c1", 0), card("b", "c1", 1)]);
+    store().moveCardOptimistic("a", "c2", 0);
+    store().moveCardOptimistic("b", "c2", 1);
+    store().revertCardMove("a", { columnId: "c2", position: 0 }, { columnId: "c1", position: 0 });
+    expect(store().cards.find((c) => c.id === "a")).toMatchObject({ column_id: "c1", position: 0 });
+    expect(store().cards.find((c) => c.id === "b")).toMatchObject({ column_id: "c2", position: 1 });
+  });
 
-    expect(useBoardStore.getState().cards).toEqual(before);
+  it("does not revert a card a teammate has since moved", () => {
+    store().hydrateCards([card("a", "c3", 5)]);
+    store().revertCardMove("a", { columnId: "c2", position: 0 }, { columnId: "c1", position: 0 });
+    expect(store().cards[0]).toMatchObject({ column_id: "c3", position: 5 });
+  });
+
+  it("moves a column and updates its position", () => {
+    store().hydrateColumns([column("x", "b1", 0), column("y", "b1", 1)]);
+    store().moveColumnOptimistic("y", -1);
+    expect(store().columns.map((c) => [c.id, c.position])).toEqual([["y", -1], ["x", 0]]);
+  });
+
+  it("reverts a failed column move", () => {
+    store().hydrateColumns([column("x", "b1", 0), column("y", "b1", 1)]);
+    store().moveColumnOptimistic("y", -1);
+    store().revertColumnMove("y", -1, 1);
+    expect(store().columns.map((c) => [c.id, c.position])).toEqual([["x", 0], ["y", 1]]);
+  });
+
+  it("does not revert a column a teammate has since moved", () => {
+    store().hydrateColumns([column("y", "b1", 7)]);
+    store().revertColumnMove("y", -1, 1);
+    expect(store().columns[0].position).toBe(7);
   });
 
   it("reconciles a card INSERT/UPDATE via a Realtime payload", () => {

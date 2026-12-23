@@ -14,12 +14,13 @@ import type {
 // row by id, a DELETE drops it. No client-side conflict resolution, so the last
 // committed write wins.
 
-function sortCards(cards: CardRow[]): CardRow[] {
+// Ties on position break by id so every client renders the same order.
+export function sortCards(cards: CardRow[]): CardRow[] {
   return [...cards].sort((a, b) => {
     if (a.column_id !== b.column_id) {
       return a.column_id < b.column_id ? -1 : 1;
     }
-    return a.position - b.position;
+    return a.position - b.position || a.id.localeCompare(b.id);
   });
 }
 
@@ -27,8 +28,10 @@ function sortChecklistItems(items: ChecklistItemRow[]): ChecklistItemRow[] {
   return [...items].sort((a, b) => a.position - b.position);
 }
 
-function sortColumns(columns: ColumnRow[]): ColumnRow[] {
-  return [...columns].sort((a, b) => a.position - b.position);
+export function sortColumns(columns: ColumnRow[]): ColumnRow[] {
+  return [...columns].sort(
+    (a, b) => a.position - b.position || a.id.localeCompare(b.id),
+  );
 }
 
 export function reconcileCardList(
