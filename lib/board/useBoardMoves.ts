@@ -1,11 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { moveCard, renormalizeCardPositions } from "@/lib/cards/actions";
 import {
   renormalizeColumnPositions,
   reorderColumn,
 } from "@/lib/columns/actions";
+import { createPendingPlaces } from "@/lib/board/pendingPlaces";
 import { detectPositionDrift } from "@/lib/shared/normalize";
 import { useBoardStore, type CardPlace } from "@/lib/store/board";
 import type { CardRow, ColumnRow } from "@/types";
@@ -24,9 +26,10 @@ async function succeeded(action: () => Promise<{ error?: string }>) {
   }
 }
 
-// Optimistic card and column moves. Each move updates the store at once, saves,
-// and on failure puts back only the item it moved. State is read from the store
-// at call time because several moves can be in flight together.
+// Optimistic card and column moves. Each move updates the store at once and
+// saves. A failure puts back only the item it moved, to the last place that was
+// saved, once that item has no other save in flight. State is read from the
+// store at call time because several moves can be in flight together.
 export function useBoardMoves({
   boardId,
   onCardsChange,
@@ -39,24 +42,39 @@ export function useBoardMoves({
   onError: (message: string) => void;
 }) {
   const router = useRouter();
+  const [cardPlaces] = useState(() =>
+    createPendingPlaces<CardPlace>(
+      (a, b) => a.columnId === b.columnId && a.position === b.position,
+    ),
+  );
+  const [columnPositions] = useState(() =>
+    createPendingPlaces<number>((a, b) => a === b),
+  );
 
   async function moveCardTo(cardId: string, place: CardPlace) {
     const card = useBoardStore.getState().cards.find((c) => c.id === cardId);
     if (!card) return;
-    const previous = { columnId: card.column_id, position: card.position };
-
+    cardPlaces.start(
+      cardId,
+      { columnId: card.column_id, position: card.position },
+      place,
+    );
     useBoardStore
       .getState()
       .moveCardOptimistic(cardId, place.columnId, place.position);
     onCardsChange(useBoardStore.getState().cards);
 
-    if (
-      !(await succeeded(() =>
-        moveCard(cardId, place.columnId, place.position),
-      ))
-    ) {
-      useBoardStore.getState().revertCardMove(cardId, place, previous);
+    const saved = await succeeded(() =>
+      moveCard(cardId, place.columnId, place.position),
+    );
+    const revert = cardPlaces.settle(cardId, place, saved);
+    if (revert) {
+      useBoardStore
+        .getState()
+        .revertCardMove(cardId, revert.attempted, revert.previous);
       onCardsChange(useBoardStore.getState().cards);
+    }
+    if (!saved) {
       onError(CARD_MOVE_FAILED);
       return;
     }
@@ -79,16 +97,19 @@ export function useBoardMoves({
       .getState()
       .columns.find((c) => c.id === columnId);
     if (!column) return;
-    const previous = column.position;
-
+    columnPositions.start(columnId, column.position, position);
     useBoardStore.getState().moveColumnOptimistic(columnId, position);
     onColumnsChange(useBoardStore.getState().columns);
 
-    if (!(await succeeded(() => reorderColumn(columnId, position)))) {
+    const saved = await succeeded(() => reorderColumn(columnId, position));
+    const revert = columnPositions.settle(columnId, position, saved);
+    if (revert) {
       useBoardStore
         .getState()
-        .revertColumnMove(columnId, position, previous);
+        .revertColumnMove(columnId, revert.attempted, revert.previous);
       onColumnsChange(useBoardStore.getState().columns);
+    }
+    if (!saved) {
       onError(COLUMN_MOVE_FAILED);
       return;
     }

@@ -109,3 +109,39 @@ test("one failed move does not undo another", async ({ page }) => {
   await expect(cardTitles(page, "To Do")).toHaveText(["A"]);
   await expect(cardTitles(page, "Done")).toHaveText(["B"]);
 });
+
+test("a card moved twice returns to its saved column when both saves fail", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do", "Doing", "Done"], { "To Do": ["A"] });
+  await failServerActions(page);
+  const hold = await holdServerActions(page);
+
+  await chooseFromMenu(page, "A", "Move to Doing");
+  await chooseFromMenu(page, "A", "Move to Done");
+  await expect(cardTitles(page, "Done")).toHaveText(["A"]);
+
+  await hold.releaseNext();
+  await hold.releaseNext();
+
+  await expect(cardTitles(page, "To Do")).toHaveText(["A"]);
+  await expect(cardTitles(page, "Doing")).toHaveText([]);
+});
+
+test("a column moved twice returns to its saved place when both saves fail", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do", "Doing", "Done"]);
+  await failServerActions(page);
+  const hold = await holdServerActions(page);
+  const headings = page.getByRole("heading", { level: 3 });
+
+  await chooseFromMenu(page, "To Do", "Move right");
+  await chooseFromMenu(page, "To Do", "Move right");
+  await expect(headings).toHaveText(["Doing", "Done", "To Do"]);
+
+  await hold.releaseNext();
+  await hold.releaseNext();
+
+  await expect(headings).toHaveText(["To Do", "Doing", "Done"]);
+});
