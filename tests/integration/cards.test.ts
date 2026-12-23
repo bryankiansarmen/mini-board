@@ -620,6 +620,82 @@ describe("cards: detail fields", () => {
   });
 });
 
+// Readers order card data by updated_at, so it has to follow commit order and
+// stay distinct after JavaScript drops the microseconds.
+describe("cards: write order", () => {
+  async function storedTime(cardId: string) {
+    const { data, error } = await memberClient
+      .from("cards")
+      .select("updated_at")
+      .eq("id", cardId)
+      .single();
+    expect(error).toBeNull();
+    return Date.parse(data!.updated_at);
+  }
+
+  async function write(cardId: string, values: Record<string, unknown>) {
+    const { data, error } = await memberClient
+      .from("cards")
+      .update(values)
+      .eq("id", cardId)
+      .select("updated_at")
+      .single();
+    expect(error).toBeNull();
+    return Date.parse(data!.updated_at);
+  }
+
+  it("raises updated_at on every consecutive update", async () => {
+    const card = await createCard(memberClient, "Ordered", 90);
+    const times = [await storedTime(card.id)];
+
+    for (let index = 0; index < 5; index++) {
+      times.push(await write(card.id, { title: `Ordered ${index}` }));
+    }
+
+    for (let index = 1; index < times.length; index++) {
+      expect(times[index]).toBeGreaterThan(times[index - 1]!);
+    }
+  });
+
+  it("raises updated_at when only the position changes", async () => {
+    const card = await createCard(memberClient, "Positioned", 91);
+    const before = await storedTime(card.id);
+
+    expect(await write(card.id, { position: 91.5 })).toBeGreaterThan(before);
+  });
+
+  it("does not let a supplied older time lower updated_at", async () => {
+    const card = await createCard(memberClient, "Backdated", 92);
+    const before = await storedTime(card.id);
+
+    const after = await write(card.id, {
+      title: "Backdated again",
+      updated_at: "2000-01-01T00:00:00.000Z",
+    });
+
+    expect(after).toBeGreaterThan(before);
+  });
+
+  it("gives a later save a later time when the earlier write was stamped ahead", async () => {
+    const card = await createCard(memberClient, "Skewed", 93);
+    const ahead = await write(card.id, {
+      description: "from a server with a fast clock",
+      updated_at: new Date(Date.now() + 60 * 60 * 1000).toISOString(),
+    });
+
+    const result = await updateCardDetails(memberClient, {
+      cardId: card.id,
+      updates: { title: "Saved afterwards" },
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    const stored = await storedTime(card.id);
+    expect(stored).toBeGreaterThan(ahead);
+    expect(Date.parse(result.updatedAt!)).toBe(stored);
+  });
+});
+
 describe("cards: cascade", () => {
   it("deletes all cards in a column when the column is deleted", async () => {
     const a = await createCard(ownerClient, "Cascade A", 60);

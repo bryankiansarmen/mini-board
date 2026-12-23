@@ -130,7 +130,7 @@ export async function updateCard(
 
   const { error: updateError } = await supabase
     .from("cards")
-    .update({ title, updated_at: new Date().toISOString() })
+    .update({ title })
     .eq("id", cardId);
 
   if (updateError) {
@@ -218,11 +218,7 @@ export async function moveCard(
 
   const { error: updateError } = await supabase
     .from("cards")
-    .update({
-      column_id: toColumnId,
-      position: newPosition,
-      updated_at: new Date().toISOString(),
-    })
+    .update({ column_id: toColumnId, position: newPosition })
     .eq("id", cardId);
 
   if (updateError) {
@@ -288,10 +284,7 @@ export async function renormalizeCardPositions(
   const normalized = renormalizePositions(cards ?? []);
   const results = await Promise.all(
     normalized.map(({ id, position }) =>
-      supabase
-        .from("cards")
-        .update({ position, updated_at: new Date().toISOString() })
-        .eq("id", id),
+      supabase.from("cards").update({ position }).eq("id", id),
     ),
   );
 

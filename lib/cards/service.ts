@@ -13,7 +13,7 @@ export type CardDetailUpdates = {
 };
 
 export type UpdateCardDetailsResult =
-  | { ok: true; boardId: string; updatedAt: string }
+  | { ok: true; boardId: string; updatedAt?: string }
   | { ok: false; error: string };
 
 const MAX_LABELS = 20;
@@ -84,8 +84,7 @@ export async function updateCardDetails(
     return { ok: false, error: "Board not found." };
   }
 
-  const updatedAt = new Date().toISOString();
-  const payload: Record<string, unknown> = { updated_at: updatedAt };
+  const payload: Record<string, unknown> = {};
 
   if (updates.title !== undefined) {
     const title = updates.title.trim();
@@ -139,10 +138,12 @@ export async function updateCardDetails(
     payload.labels = normalizeLabels(updates.labels);
   }
 
-  const { error: updateError } = await supabase
+  const { data: stored, error: updateError } = await supabase
     .from("cards")
     .update(payload)
-    .eq("id", cardId);
+    .eq("id", cardId)
+    .select("updated_at")
+    .maybeSingle();
 
   if (updateError) {
     return {
@@ -151,5 +152,9 @@ export async function updateCardDetails(
     };
   }
 
-  return { ok: true, boardId: column.board_id, updatedAt };
+  return {
+    ok: true,
+    boardId: column.board_id,
+    updatedAt: stored?.updated_at,
+  };
 }
