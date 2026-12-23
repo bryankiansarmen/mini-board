@@ -52,6 +52,11 @@ export async function proxy(request: NextRequest) {
   if (isProtectedRoute && !isAuthenticated) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
+    // Only a page visit can be resumed. Server Actions arrive as POSTs.
+    if (request.method === "GET") {
+      url.search = "";
+      url.searchParams.set("next", `${pathname}${request.nextUrl.search}`);
+    }
     return NextResponse.redirect(url, {
       headers: supabaseResponse.headers,
     });

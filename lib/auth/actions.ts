@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { safeNextPath } from "@/lib/auth/redirect";
 import { createClient } from "@/lib/supabase/server";
 
 export type AuthFormState = {
@@ -25,7 +26,7 @@ export async function login(
     return { error: error.message };
   }
 
-  redirect("/workspaces");
+  redirect(safeNextPath(String(formData.get("next") ?? "")));
 }
 
 export async function signup(
@@ -51,7 +52,7 @@ export async function signup(
     return { error: "Check your email to confirm your account, then log in." };
   }
 
-  redirect("/workspaces");
+  redirect(safeNextPath(String(formData.get("next") ?? "")));
 }
 
 export async function loginWithGoogle(

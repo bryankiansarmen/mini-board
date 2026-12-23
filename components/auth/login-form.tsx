@@ -7,7 +7,13 @@ import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
 
 const initialState: AuthFormState = {};
 
-export function LoginForm({ oauthError }: { oauthError?: string }) {
+export function LoginForm({
+  oauthError,
+  next,
+}: {
+  oauthError?: string;
+  next?: string;
+}) {
   const [state, formAction, pending] = useActionState(login, initialState);
   const [googleState, googleAction] = useActionState(loginWithGoogle, initialState);
 
@@ -25,6 +31,7 @@ export function LoginForm({ oauthError }: { oauthError?: string }) {
       </div>
 
       <form action={formAction} className="space-y-4">
+        {next && <input type="hidden" name="next" value={next} />}
         <div className="space-y-1">
           <label
             htmlFor="email"
@@ -91,7 +98,7 @@ export function LoginForm({ oauthError }: { oauthError?: string }) {
       <p className="text-center text-sm text-[var(--color-text-secondary)]">
         No account yet?{" "}
         <Link
-          href="/signup"
+          href={next ? `/signup?next=${encodeURIComponent(next)}` : "/signup"}
           className="font-medium text-[var(--color-accent)] hover:underline"
         >
           Sign up
