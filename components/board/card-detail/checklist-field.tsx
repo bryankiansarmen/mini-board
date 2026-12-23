@@ -13,7 +13,10 @@ import {
   listChecklistItems,
   MAX_CHECKLIST_CONTENT_LENGTH,
 } from "@/lib/checklist/service";
-import { ThreadError } from "@/components/board/card-detail/thread-error";
+import {
+  SAVE_FAILED,
+  ThreadError,
+} from "@/components/board/card-detail/thread-error";
 import { SkeletonRows } from "@/components/ui/skeleton-rows";
 import type { ChecklistItemRow } from "@/types";
 
@@ -29,6 +32,7 @@ export function ChecklistField({ cardId }: { cardId: string }) {
     setRows: setItems,
     status,
     reload,
+    beginWrite,
   } = useCardThread({
     cardId,
     table: "checklist_items",
@@ -55,15 +59,13 @@ export function ChecklistField({ cardId }: { cardId: string }) {
     });
   }
 
-  // Puts a row this client just wrote in the list, ahead of the live echo.
-  function upsertItem(item: ChecklistItemRow) {
-    setItems((current) =>
+  // Puts a row this client just wrote in the list, in case no live echo does.
+  const upsert =
+    (item: ChecklistItemRow) => (current: ChecklistItemRow[]) =>
       reconcileChecklistItems(current, {
         eventType: "UPDATE",
         new: item,
-      } as RealtimePostgresChangesPayload<ChecklistItemRow>),
-    );
-  }
+      } as RealtimePostgresChangesPayload<ChecklistItemRow>);
 
   const completed = items.filter(isComplete).length;
   const showCountdown = input.length > MAX_CHECKLIST_CONTENT_LENGTH - COUNTDOWN_THRESHOLD;
@@ -79,14 +81,23 @@ export function ChecklistField({ cardId }: { cardId: string }) {
     }
 
     setError(null);
+    const write = beginWrite();
     startTransition(async () => {
-      const result = await createChecklistItem(cardId, trimmed);
-      if (result.error) {
-        setError(result.error);
-        return;
+      try {
+        const result = await createChecklistItem(cardId, trimmed);
+        if (result.error) {
+          setError(result.error);
+          return;
+        }
+        setInput("");
+        if (result.item) {
+          await write.settle(result.item.id, upsert(result.item));
+        }
+      } catch {
+        setError(SAVE_FAILED);
+      } finally {
+        write.cancel();
       }
-      setInput("");
-      if (result.item) upsertItem(result.item);
     });
   }
 
@@ -95,11 +106,18 @@ export function ChecklistField({ cardId }: { cardId: string }) {
     setError(null);
     setPending((current) => ({ ...current, [item.id]: next }));
 
+    const write = beginWrite();
     startTransition(async () => {
-      const result = await toggleChecklistItem(item.id, next);
-      if (result.error) setError(result.error);
-      else if (result.item) upsertItem(result.item);
-      settle(item.id);
+      try {
+        const result = await toggleChecklistItem(item.id, next);
+        if (result.error) setError(result.error);
+        else if (result.item) await write.settle(item.id, upsert(result.item));
+      } catch {
+        setError(SAVE_FAILED);
+      } finally {
+        write.cancel();
+        settle(item.id);
+      }
     });
   }
 
@@ -107,15 +125,20 @@ export function ChecklistField({ cardId }: { cardId: string }) {
     setError(null);
     setPending((current) => ({ ...current, [item.id]: isComplete(item) }));
     startTransition(async () => {
-      const result = await deleteChecklistItem(item.id);
-      if (result.error) {
-        setError(result.error);
-      } else {
-        setItems((current) =>
-          current.filter((existing) => existing.id !== item.id),
-        );
+      try {
+        const result = await deleteChecklistItem(item.id);
+        if (result.error) {
+          setError(result.error);
+        } else {
+          setItems((current) =>
+            current.filter((existing) => existing.id !== item.id),
+          );
+        }
+      } catch {
+        setError(SAVE_FAILED);
+      } finally {
+        settle(item.id);
       }
-      settle(item.id);
     });
   }
 

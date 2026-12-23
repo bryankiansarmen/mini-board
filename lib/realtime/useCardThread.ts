@@ -13,7 +13,10 @@ import type {
   SupabaseClient,
 } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { createThreadSync } from "@/lib/realtime/threadSync";
+import {
+  createThreadSync,
+  type PendingWrite,
+} from "@/lib/realtime/threadSync";
 import {
   isConnectionLost,
   subscribeToTables,
@@ -39,6 +42,7 @@ export function useCardThread<T extends { id: string }>({
   setRows: Dispatch<SetStateAction<T[]>>;
   status: CardThreadStatus;
   reload: () => void;
+  beginWrite: () => PendingWrite<T>;
 } {
   const [rows, setState] = useState<T[]>([]);
   const [status, setStatus] = useState<CardThreadStatus>("loading");
@@ -72,11 +76,11 @@ export function useCardThread<T extends { id: string }>({
           table,
           filter: `card_id=eq.${cardId}`,
           onChange: (payload) => {
-            sync.apply((current) =>
-              reconcile(
-                current,
-                payload as unknown as RealtimePostgresChangesPayload<T>,
-              ),
+            const change =
+              payload as unknown as RealtimePostgresChangesPayload<T>;
+            const row = change.eventType === "DELETE" ? change.old : change.new;
+            sync.receive((row as Partial<T>).id, (current) =>
+              reconcile(current, change),
             );
           },
         },
@@ -106,5 +110,8 @@ export function useCardThread<T extends { id: string }>({
     void syncRef.current?.load();
   }, []);
 
-  return { rows, setRows, status, reload };
+  // Only called from event handlers, by which time the effect has run.
+  const beginWrite = useCallback(() => syncRef.current!.beginWrite(), []);
+
+  return { rows, setRows, status, reload, beginWrite };
 }

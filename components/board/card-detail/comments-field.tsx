@@ -6,7 +6,10 @@ import { createComment, deleteComment } from "@/lib/comments/actions";
 import { reconcileComments } from "@/lib/realtime/reconcile";
 import { useCardThread } from "@/lib/realtime/useCardThread";
 import { listComments, MAX_COMMENT_LENGTH } from "@/lib/comments/service";
-import { ThreadError } from "@/components/board/card-detail/thread-error";
+import {
+  SAVE_FAILED,
+  ThreadError,
+} from "@/components/board/card-detail/thread-error";
 import { SkeletonRows } from "@/components/ui/skeleton-rows";
 import type { CommentRow } from "@/types";
 
@@ -29,6 +32,7 @@ export function CommentsField({
     setRows: setComments,
     status,
     reload,
+    beginWrite,
   } = useCardThread({
     cardId,
     table: "comments",
@@ -53,22 +57,29 @@ export function CommentsField({
     }
 
     setError(null);
+    const write = beginWrite();
     startTransition(async () => {
-      const result = await createComment(cardId, trimmed);
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      setInput("");
-      const { comment } = result;
-      if (comment) {
-        // Shows it ahead of the live echo.
-        setComments((current) =>
-          reconcileComments(current, {
-            eventType: "INSERT",
-            new: comment,
-          } as RealtimePostgresChangesPayload<CommentRow>),
-        );
+      try {
+        const result = await createComment(cardId, trimmed);
+        if (result.error) {
+          setError(result.error);
+          return;
+        }
+        setInput("");
+        const { comment } = result;
+        if (comment) {
+          // Shows it in case no live echo does.
+          await write.settle(comment.id, (current) =>
+            reconcileComments(current, {
+              eventType: "INSERT",
+              new: comment,
+            } as RealtimePostgresChangesPayload<CommentRow>),
+          );
+        }
+      } catch {
+        setError(SAVE_FAILED);
+      } finally {
+        write.cancel();
       }
     });
   }
@@ -77,16 +88,20 @@ export function CommentsField({
     setError(null);
     setPendingCommentId(comment.id);
     startTransition(async () => {
-      const result = await deleteComment(comment.id);
-      if (result.error) {
-        setError(result.error);
+      try {
+        const result = await deleteComment(comment.id);
+        if (result.error) {
+          setError(result.error);
+          return;
+        }
+        setComments((prev) =>
+          prev.filter((existing) => existing.id !== comment.id),
+        );
+      } catch {
+        setError(SAVE_FAILED);
+      } finally {
         setPendingCommentId(null);
-        return;
       }
-      setComments((prev) =>
-        prev.filter((existing) => existing.id !== comment.id),
-      );
-      setPendingCommentId(null);
     });
   }
 

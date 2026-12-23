@@ -4,6 +4,7 @@ import {
   column,
   controlRealtime,
   createBoard,
+  failServerActions,
   setupSharedBoard,
   signUp,
 } from "./helpers";
@@ -186,4 +187,92 @@ test("rejoining reloads the thread and keeps a toggle still being saved", async 
   await expect(checkbox).toBeEnabled();
   await expect(checkbox).toBeChecked();
   await expect(dialog.getByText("1/2", { exact: true })).toBeVisible();
+});
+
+const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
+
+test("a late reply does not undo a teammate's newer change", async ({
+  browser,
+}) => {
+  const { owner, member, ownerContext, memberContext } =
+    await setupSharedBoard(browser, ["To Do"]);
+  await addCard(owner, "To Do", "Thread Card");
+  const ownerDialog = await openCard(owner);
+  const memberDialog = await openCard(member);
+  await addItem(ownerDialog, "Contested");
+  const mine = ownerDialog.getByRole("checkbox", { name: "Contested" });
+  const theirs = memberDialog.getByRole("checkbox", { name: "Contested" });
+  await expect(theirs).toBeVisible({ timeout: 15_000 });
+
+  // The write goes through at once; only the reply to it is held back.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  await owner.route(/\/boards\/.+/, async (route) => {
+    if (!route.request().headers()["next-action"]) return route.fallback();
+    const response = await route.fetch();
+    await held;
+    await route.fulfill({ response });
+  });
+  await mine.check();
+
+  await expect(theirs).toBeChecked({ timeout: 15_000 });
+  await theirs.uncheck();
+  await expect(theirs).toBeEnabled();
+  await expect(theirs).not.toBeChecked();
+  // Events arrive in order, so once this shows, both toggles have arrived.
+  await addItem(memberDialog, "Marker");
+  await expect(
+    ownerDialog.getByRole("checkbox", { name: "Marker" }),
+  ).toBeVisible({ timeout: 15_000 });
+
+  release();
+  await expect(mine).toBeEnabled();
+  await expect(mine).not.toBeChecked();
+  await expect(ownerDialog.getByText("0/2", { exact: true })).toBeVisible();
+
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("a dropped save keeps the card open with what was typed", async ({
+  page,
+}) => {
+  await setup(page);
+  const dialog = await openCard(page);
+  await addComment(dialog, "Saved comment");
+  await addItem(dialog, "Saved item");
+  await failServerActions(page);
+  const failure = dialog.getByText(SAVE_FAILED);
+
+  const commentDraft = dialog.getByLabel("Add comment", { exact: true });
+  await commentDraft.fill("Unsent comment");
+  await dialog.getByRole("button", { name: "Comment", exact: true }).click();
+  await expect(failure).toHaveCount(1);
+  await expect(commentDraft).toHaveValue("Unsent comment");
+
+  const checkbox = dialog.getByRole("checkbox", { name: "Saved item" });
+  await checkbox.click();
+  await expect(failure).toHaveCount(2);
+  await expect(checkbox).toBeEnabled();
+  await expect(checkbox).not.toBeChecked();
+
+  const itemDraft = dialog.getByLabel("Checklist item", { exact: true });
+  await itemDraft.fill("Unsent item");
+  await itemDraft.press("Enter");
+  await expect(failure).toHaveCount(2);
+  await expect(itemDraft).toBeEnabled();
+  await expect(itemDraft).toHaveValue("Unsent item");
+
+  await dialog.getByRole("button", { name: "Delete item Saved item" }).click();
+  await expect(checkbox).toBeEnabled();
+  await expect(failure).toHaveCount(2);
+
+  await posted(dialog, "Saved comment").hover();
+  const remove = dialog.getByRole("button", { name: "Delete comment" });
+  await remove.click();
+  await expect(remove).toBeEnabled();
+  await expect(posted(dialog, "Saved comment")).toBeVisible();
+  await expect(dialog).toBeVisible();
 });

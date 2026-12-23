@@ -1,3 +1,6 @@
+export const SAVE_FAILED =
+  "Couldn't save. Check your connection and try again.";
+
 export function ThreadError({
   message,
   onRetry,
