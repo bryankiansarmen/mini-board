@@ -1,5 +1,11 @@
-import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
-import { addCard, cardTitles, column, setupSharedBoard } from "./helpers";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  addCard,
+  cardTitles,
+  column,
+  controlRealtime,
+  setupSharedBoard,
+} from "./helpers";
 
 const DELETED_NOTICE = "This card was deleted.";
 const BANNER = "Lost connection to MiniBoard — reconnecting…";
@@ -17,32 +23,6 @@ async function deleteColumnAs(page: Page, heading: string) {
     .getByRole("button", { name: `Delete ${heading}`, exact: true })
     .click();
   await page.getByRole("button", { name: "Delete column" }).click();
-}
-
-// Routes the page's Realtime sockets so that they can be cut and refused.
-// Routing only applies to sockets opened afterwards, so reload after calling.
-async function controlRealtime(page: Page) {
-  let offline = false;
-  const sockets: WebSocketRoute[] = [];
-  await page.routeWebSocket(/realtime\/v1\/websocket/, (socket) => {
-    if (offline) {
-      void socket.close({ code: 4000 });
-      return;
-    }
-    socket.connectToServer();
-    sockets.push(socket);
-  });
-  return {
-    block: async () => {
-      offline = true;
-      await Promise.all(
-        sockets.splice(0).map((socket) => socket.close({ code: 4000 })),
-      );
-    },
-    allow: () => {
-      offline = false;
-    },
-  };
 }
 
 // Counts the board refetches that router.refresh() makes.

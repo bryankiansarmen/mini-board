@@ -3,6 +3,7 @@ import {
   type Browser,
   type Locator,
   type Page,
+  type WebSocketRoute,
 } from "@playwright/test";
 
 const password = "correct-horse-battery-staple";
@@ -210,4 +211,30 @@ export async function failServerActions(
       await route.fallback();
     }
   });
+}
+
+// Routes the page's Realtime sockets so that they can be cut and refused.
+// Routing only applies to sockets opened afterwards, so reload after calling.
+export async function controlRealtime(page: Page) {
+  let offline = false;
+  const sockets: WebSocketRoute[] = [];
+  await page.routeWebSocket(/realtime\/v1\/websocket/, (socket) => {
+    if (offline) {
+      void socket.close({ code: 4000 });
+      return;
+    }
+    socket.connectToServer();
+    sockets.push(socket);
+  });
+  return {
+    block: async () => {
+      offline = true;
+      await Promise.all(
+        sockets.splice(0).map((socket) => socket.close({ code: 4000 })),
+      );
+    },
+    allow: () => {
+      offline = false;
+    },
+  };
 }

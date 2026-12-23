@@ -1,0 +1,186 @@
+import { execFileSync } from "node:child_process";
+import { expect, test, type Page } from "@playwright/test";
+import {
+  addCard,
+  column,
+  controlRealtime,
+  setupSharedBoard,
+} from "./helpers";
+
+// Board queries run on the server, out of reach of request interception, so
+// failures are made in the database: a restrictive policy that raises for one
+// user on one board. Tests running alongside use other users and boards.
+
+const NOTICE = "Couldn't refresh this board.";
+const LOAD_ERROR = "Couldn't load this board.";
+
+test.describe.configure({ timeout: 90_000 });
+
+try {
+  process.loadEnvFile(".env.local");
+} catch {
+  // Variables already set in the environment are enough.
+}
+
+// The database of the stack the app under test talks to, found through the API
+// port so that another project's stack can never be picked by name.
+function databaseContainer() {
+  const { port } = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
+  const gateway = execFileSync("docker", [
+    "ps",
+    "--filter",
+    `publish=${port}`,
+    "--format",
+    "{{.Names}}",
+  ])
+    .toString()
+    .trim();
+  expect(gateway).toMatch(/^supabase_kong_/);
+  return gateway.replace("supabase_kong_", "supabase_db_");
+}
+
+function sql(statement: string) {
+  execFileSync("docker", [
+    "exec",
+    databaseContainer(),
+    "psql",
+    "-U",
+    "postgres",
+    "-v",
+    "ON_ERROR_STOP=1",
+    "-c",
+    statement,
+  ]);
+}
+
+function boardIdOf(page: Page) {
+  return new URL(page.url()).pathname.split("/").pop()!;
+}
+
+async function emailOf(page: Page) {
+  const signedInAs = page.getByText(/^Signed in as /);
+  await page.goto("/workspaces");
+  const text = await signedInAs.textContent();
+  await page.goBack();
+  return text!.replace("Signed in as ", "").trim();
+}
+
+// Returns the function that lets the board load again. Safe to call twice.
+function breakBoardFor(email: string, boardId: string) {
+  const policy = `e2e_fail_${boardId.replaceAll("-", "")}`;
+  // Dividing by zero raises. The divisor depends on the row, so the planner
+  // cannot evaluate it early for everyone.
+  sql(`create policy ${policy} on public.activity_log as restrictive
+    for select to authenticated using (
+      1 / (case when board_id = '${boardId}'
+        and auth.jwt() ->> 'email' = '${email}' then 0 else 1 end) = 1
+    )`);
+  return () => sql(`drop policy if exists ${policy} on public.activity_log`);
+}
+
+async function setup(...args: Parameters<typeof setupSharedBoard>) {
+  const shared = await setupSharedBoard(...args);
+  const email = await emailOf(shared.member);
+  await addCard(shared.owner, "To Do", "Alpha");
+  await expect(
+    column(shared.member, "To Do").getByText("Alpha", { exact: true }),
+  ).toBeVisible();
+  return { ...shared, email, boardId: boardIdOf(shared.member) };
+}
+
+test("keeps the open board and its draft when a refresh fails", async ({
+  browser,
+}) => {
+  const { owner, member, ownerContext, memberContext, email, boardId } =
+    await setup(browser, ["To Do"]);
+
+  const realtime = await controlRealtime(member);
+  await member.reload();
+  await expect(member.locator('[data-realtime="SUBSCRIBED"]')).toBeVisible({
+    timeout: 15_000,
+  });
+
+  await member.getByText("Alpha", { exact: true }).click();
+  const dialog = member.getByRole("dialog", { name: "Card details" });
+  const draft = dialog.getByRole("textbox", { name: "Add comment" });
+  await draft.fill("half a thought");
+
+  await realtime.block();
+  await addCard(owner, "To Do", "Made Meanwhile");
+
+  const notice = member.getByRole("status").filter({ hasText: NOTICE });
+  const restore = breakBoardFor(email, boardId);
+  try {
+    // Reconnecting makes the board refetch what it missed.
+    realtime.allow();
+    await expect(notice).toBeVisible({ timeout: 40_000 });
+    await expect(dialog).toBeVisible();
+    await expect(draft).toHaveValue("half a thought");
+    await expect(member.getByText(LOAD_ERROR)).toHaveCount(0);
+    await expect(member.getByText("Made Meanwhile")).toHaveCount(0);
+  } finally {
+    restore();
+  }
+
+  await notice.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    column(member, "To Do").getByText("Made Meanwhile", { exact: true }),
+  ).toBeVisible();
+  await expect(notice).toHaveCount(0);
+  await expect(draft).toHaveValue("half a thought");
+
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("shows the error page when the first load fails, and recovers", async ({
+  browser,
+}) => {
+  const { member, ownerContext, memberContext, email, boardId } = await setup(
+    browser,
+    ["To Do"],
+  );
+
+  const heading = member.getByRole("heading", { name: LOAD_ERROR });
+  const restore = breakBoardFor(email, boardId);
+  try {
+    await member.reload();
+    await expect(heading).toBeVisible();
+    await expect(member.getByText("Alpha")).toHaveCount(0);
+  } finally {
+    restore();
+  }
+
+  await member.getByRole("button", { name: "Retry" }).click();
+  await expect(
+    column(member, "To Do").getByText("Alpha", { exact: true }),
+  ).toBeVisible();
+  await expect(heading).toHaveCount(0);
+
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("does not keep a board that was deleted", async ({ browser }) => {
+  const { member, ownerContext, memberContext, boardId } = await setup(
+    browser,
+    ["To Do"],
+  );
+
+  const realtime = await controlRealtime(member);
+  await member.reload();
+  await expect(member.locator('[data-realtime="SUBSCRIBED"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  await realtime.block();
+  sql(`delete from public.boards where id = '${boardId}'`);
+  realtime.allow();
+
+  await expect(
+    member.getByRole("heading", { name: "Page not found" }),
+  ).toBeVisible({ timeout: 40_000 });
+  await expect(member.getByText("Alpha")).toHaveCount(0);
+
+  await ownerContext.close();
+  await memberContext.close();
+});
