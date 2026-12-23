@@ -86,6 +86,9 @@ export async function loadBoard(
   supabase: SupabaseClient,
   boardId: string,
 ): Promise<BoardData | null> {
+  // In the select, `cards(...)` has to come before `card_total:cards(count)`.
+  // Both embed the same table, and the other way round the order meant for the
+  // cards is applied to the count, which fails with a GROUP BY error.
   const [boardResult, activitiesResult] = await Promise.all([
     supabase
       .from("boards")
@@ -108,19 +111,22 @@ export async function loadBoard(
   const columns: ColumnRow[] = [];
   const cards: CardRow[] = [];
   const badgesByCard: Record<string, CardBadges> = {};
-  const completeColumns = await Promise.all(
-    nestedColumns.map(async ({ card_total, cards: first, ...column }) => ({
-      column,
-      nestedCards: first.concat(
-        await remainingCards(
-          supabase,
-          column.id,
-          first.length,
-          card_total[0]?.count ?? 0,
+  const [completeColumns, membersResult] = await Promise.all([
+    Promise.all(
+      nestedColumns.map(async ({ card_total, cards: first, ...column }) => ({
+        column,
+        nestedCards: first.concat(
+          await remainingCards(
+            supabase,
+            column.id,
+            first.length,
+            card_total[0]?.count ?? 0,
+          ),
         ),
-      ),
-    })),
-  );
+      })),
+    ),
+    supabase.rpc("get_workspace_member_emails", { ws_id: board.workspace_id }),
+  ]);
   for (const { column, nestedCards } of completeColumns) {
     columns.push(column);
     for (const { checklist_items, comments, ...card } of nestedCards) {
@@ -134,11 +140,7 @@ export async function loadBoard(
     }
   }
 
-  const members = unwrap(
-    await supabase.rpc("get_workspace_member_emails", {
-      ws_id: board.workspace_id,
-    }),
-  ) as MemberListItem[];
+  const members = unwrap(membersResult) as MemberListItem[];
 
   return {
     board,
