@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useMemo, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useState,
+  useTransition,
+} from "react";
 import { useRouter } from "next/navigation";
 import {
   DndContext,
@@ -24,6 +30,7 @@ import { Column } from "@/components/board/column";
 import { DeleteColumnModal } from "@/components/board/delete-column-modal";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { ActivityFeed } from "@/components/board/activity-feed";
+import { ConnectionBanner } from "@/components/board/connection-banner";
 import { deleteColumn } from "@/lib/columns/actions";
 import { calculatePositionAt } from "@/lib/columns/position";
 import { computeCardMove } from "@/lib/cards/position";
@@ -108,8 +115,7 @@ export function BoardView({
   const [activeCard, setActiveCard] = useState<CardRow | null>(null);
 
   // The card whose detail modal is open. Rendered conditionally, so the modal
-  // remounts on every open and shows fresh server props. If the card is
-  // deleted (locally or via Realtime), detailCard becomes null and it closes.
+  // remounts on every open and shows fresh server props.
   const [detailCardId, setDetailCardId] = useState<string | null>(null);
   const detailCard = detailCardId
     ? (cards.find((card) => card.id === detailCardId) ?? null)
@@ -127,23 +133,47 @@ export function BoardView({
     return [...seen].sort();
   }, [cards]);
 
-  // Non-blocking error toast for rollback-on-failed-write.
-  const [toast, setToast] = useState<string | null>(null);
-  const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Non-blocking toast. Each message is a new object, so repeating one restarts
+  // its timer.
+  const [toast, setToast] = useState<{ message: string } | null>(null);
 
   // Activity feed toggle (right sidebar).
   const [showActivity, setShowActivity] = useState(false);
 
   useEffect(() => {
-    return () => {
-      if (toastTimer.current) clearTimeout(toastTimer.current);
-    };
-  }, []);
+    if (!toast) return;
+    const timer = setTimeout(() => setToast(null), 5000);
+    return () => clearTimeout(timer);
+  }, [toast]);
 
   function showToast(message: string) {
-    if (toastTimer.current) clearTimeout(toastTimer.current);
-    setToast(message);
-    toastTimer.current = setTimeout(() => setToast(null), 5000);
+    setToast({ message });
+  }
+
+  // Cards this user is deleting, so that only other people's deletes are
+  // announced.
+  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+
+  function markDeleting(cardIds: string[], deleting: boolean) {
+    setDeletingIds((current) => {
+      const next = new Set(current);
+      for (const id of cardIds) {
+        if (deleting) next.add(id);
+        else next.delete(id);
+      }
+      return next;
+    });
+  }
+
+  // The open card can be deleted from under the modal, directly or along with
+  // its column.
+  if (detailCardId && !detailCard) {
+    setDetailCardId(null);
+    if (!deletingIds.has(detailCardId)) {
+      showToast("This card was deleted.");
+    }
   }
 
   const cardsByColumn = cards.reduce<Record<string, CardRow[]>>((acc, card) => {
@@ -163,16 +193,18 @@ export function BoardView({
     onError: showToast,
   });
 
+  const refetchBoard = useCallback(() => router.refresh(), [router]);
+
   // Board-scoped Realtime subscription: reconciles cards/columns events into
   // the store and mirrors the result into this local render state. The status
-  // is exposed as a data attribute (not visual UI; the reconnection banner is
-  // an error state, deliberately silent here) so E2E tests can wait
-  // for a live subscription before asserting two-context sync.
+  // is also exposed as a data attribute so E2E tests can wait for a live
+  // subscription before asserting two-context sync.
   const realtimeStatus = useBoardRealtime({
     boardId,
     columnIds,
     onCardsChange: setCards,
     onColumnsChange: setColumns,
+    onResubscribed: refetchBoard,
   });
 
   // Board-scoped presence tracking via Broadcast channel. Shows which users
@@ -327,9 +359,12 @@ export function BoardView({
     if (!pendingDelete) return;
 
     setDeleteError(null);
+    const cardIds = (cardsByColumn[pendingDelete.id] ?? []).map((c) => c.id);
+    markDeleting(cardIds, true);
     startDelete(async () => {
       const result = await deleteColumn(pendingDelete.id);
       if (result.error) {
+        markDeleting(cardIds, false);
         setDeleteError(result.error);
         return;
       }
@@ -374,6 +409,9 @@ export function BoardView({
                   members={members}
                   onRequestDelete={() => setPendingDelete(column)}
                   onOpenDetail={setDetailCardId}
+                  onDeletingCard={(cardId, deleting) =>
+                    markDeleting([cardId], deleting)
+                  }
                   onMoveCard={handleMoveCard}
                   onMoveColumnLeft={() => handleMoveColumn(column.id, "left")}
                   onMoveColumnRight={() => handleMoveColumn(column.id, "right")}
@@ -458,9 +496,11 @@ export function BoardView({
           role="alert"
           className="fixed bottom-4 right-4 z-50 max-w-sm rounded-lg border border-[var(--color-danger)] bg-[var(--color-surface)] px-4 py-3 text-sm text-[var(--color-danger)] shadow-xl"
         >
-          {toast}
+          {toast.message}
         </div>
       )}
+
+      <ConnectionBanner status={realtimeStatus} />
 
       <DeleteColumnModal
         column={pendingDelete}

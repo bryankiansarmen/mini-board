@@ -56,7 +56,7 @@ async function addColumn(page: Page, title: string) {
   ).toBeEnabled();
 }
 
-async function addCard(page: Page, heading: string, title: string) {
+export async function addCard(page: Page, heading: string, title: string) {
   const root = column(page, heading);
   await root.getByLabel("Card title").fill(title);
   await root.getByRole("button", { name: "+ Add card" }).click();

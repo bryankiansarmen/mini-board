@@ -27,7 +27,12 @@ export function useBoardPresence({
     let cancelled = false;
 
     void (async () => {
-      await authenticateRealtime(supabase);
+      try {
+        await authenticateRealtime(supabase);
+      } catch {
+        // Presence is optional, so the board works on without the avatars.
+        return;
+      }
 
       if (cancelled) return;
 

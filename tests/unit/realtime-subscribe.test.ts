@@ -30,6 +30,9 @@ function createFakeClient() {
     },
     realtime: {
       setAuth: async () => {
+        // Recorded after a tick, so a caller that does not await it would
+        // create the channel first.
+        await new Promise((resolve) => setTimeout(resolve, 0));
         calls.push("setAuth");
       },
     },
@@ -47,7 +50,12 @@ function createFakeClient() {
   };
 }
 
-const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
+// Two ticks: one for setAuth, one for the work that follows it.
+const flush = async () => {
+  for (let tick = 0; tick < 2; tick += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0));
+  }
+};
 
 const onChange = () => {};
 const bindings = [{ table: "cards", filter: "column_id=in.(a)", onChange }];
@@ -136,5 +144,41 @@ describe("subscribeToTables", () => {
     fake.emitStatus("CLOSED");
 
     expect(onStatus.mock.calls).toEqual([["SUBSCRIBED"]]);
+  });
+
+  it("reports a channel error when authentication fails", async () => {
+    const fake = createFakeClient();
+    vi.spyOn(fake.client.auth, "getSession").mockRejectedValue(
+      new Error("offline"),
+    );
+    const onStatus = vi.fn();
+
+    subscribeToTables(fake.client, {
+      channelName: "board-1",
+      bindings,
+      onStatus,
+    });
+    await flush();
+
+    expect(onStatus.mock.calls).toEqual([["CHANNEL_ERROR"]]);
+    expect(fake.createChannel).toHaveBeenCalledTimes(0);
+  });
+
+  it("stays quiet when authentication fails after unsubscribe", async () => {
+    const fake = createFakeClient();
+    vi.spyOn(fake.client.auth, "getSession").mockRejectedValue(
+      new Error("offline"),
+    );
+    const onStatus = vi.fn();
+
+    const unsubscribe = subscribeToTables(fake.client, {
+      channelName: "board-1",
+      bindings,
+      onStatus,
+    });
+    unsubscribe();
+    await flush();
+
+    expect(onStatus).toHaveBeenCalledTimes(0);
   });
 });

@@ -107,8 +107,15 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
       cards: reconcileCardList(state.cards, payload),
     })),
 
+  // Deleting a column cascades to its cards. Their own delete events can be
+  // lost while the subscription restarts for the new column set, so drop them
+  // here.
   reconcileColumn: (payload) =>
     set((state) => ({
       columns: reconcileColumnList(state.columns, payload),
+      cards:
+        payload.eventType === "DELETE"
+          ? state.cards.filter((card) => card.column_id !== payload.old.id)
+          : state.cards,
     })),
 }));

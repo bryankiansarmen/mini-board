@@ -45,7 +45,12 @@ export function subscribeToTables(
   let cancelled = false;
 
   void (async () => {
-    await authenticateRealtime(supabase);
+    try {
+      await authenticateRealtime(supabase);
+    } catch {
+      if (!cancelled) opts.onStatus?.("CHANNEL_ERROR");
+      return;
+    }
     if (cancelled) return;
 
     channel = supabase.channel(opts.channelName);

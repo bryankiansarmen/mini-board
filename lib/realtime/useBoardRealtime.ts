@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { useBoardStore } from "@/lib/store/board";
@@ -22,13 +22,17 @@ export function useBoardRealtime({
   columnIds,
   onCardsChange,
   onColumnsChange,
+  onResubscribed,
 }: {
   boardId: string;
   columnIds: string[];
   onCardsChange: (cards: CardRow[]) => void;
   onColumnsChange: (columns: ColumnRow[]) => void;
+  // Must be stable: a new identity restarts the subscription.
+  onResubscribed: () => void;
 }): RealtimeStatus {
   const [status, setStatus] = useState<RealtimeStatus>("CONNECTING");
+  const subscribedBoard = useRef<string | null>(null);
 
   // Resubscribe only when the *set* of columns changes, not on every render.
   // Sorting makes the key order-independent: adding/removing a column changes
@@ -48,6 +52,7 @@ export function useBoardRealtime({
         payload as RealtimePostgresChangesPayload<ColumnRow>,
       );
       onColumnsChange(useBoardStore.getState().columns);
+      onCardsChange(useBoardStore.getState().cards);
     };
 
     // Columns change within the board (create/rename/reorder/delete).
@@ -73,7 +78,15 @@ export function useBoardRealtime({
     const unsubscribe = subscribeToTables(createClient(), {
       channelName: `board-${boardId}`,
       bindings,
-      onStatus: setStatus,
+      onStatus: (next) => {
+        setStatus(next);
+        if (next !== "SUBSCRIBED") return;
+        // Changes made while there was no live subscription are never
+        // delivered, whether the connection dropped or the column set changed.
+        // Refetching leaves the column set stable, so this cannot loop.
+        if (subscribedBoard.current === boardId) onResubscribed();
+        subscribedBoard.current = boardId;
+      },
     });
 
     return () => {
@@ -83,7 +96,7 @@ export function useBoardRealtime({
     };
     // columnKey encodes the full column-id set, so it is the correct dependency
     // for resubscribing when that set changes.
-  }, [boardId, columnKey, onCardsChange, onColumnsChange]);
+  }, [boardId, columnKey, onCardsChange, onColumnsChange, onResubscribed]);
 
   return status;
 }

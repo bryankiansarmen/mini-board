@@ -22,6 +22,7 @@ export function Column({
   members,
   onRequestDelete,
   onOpenDetail,
+  onDeletingCard,
   onMoveCard,
   onMoveColumnLeft,
   onMoveColumnRight,
@@ -34,6 +35,7 @@ export function Column({
   members: MemberListItem[];
   onRequestDelete: (columnId: string) => void;
   onOpenDetail: (cardId: string) => void;
+  onDeletingCard: (cardId: string, deleting: boolean) => void;
   onMoveCard: (cardId: string, targetColumnId: string) => void;
   onMoveColumnLeft: () => void;
   onMoveColumnRight: () => void;
@@ -113,9 +115,11 @@ export function Column({
     if (!cardToDelete) return;
 
     setDeleteError(null);
+    onDeletingCard(cardToDelete.id, true);
     startDeleteCard(async () => {
       const result = await deleteCard(cardToDelete.id);
       if (result.error) {
+        onDeletingCard(cardToDelete.id, false);
         setDeleteError(result.error);
         return;
       }

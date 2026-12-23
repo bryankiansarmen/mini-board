@@ -155,4 +155,22 @@ describe("useBoardStore", () => {
 
     expect(useBoardStore.getState().cards.map((c) => c.id)).toEqual(["b"]);
   });
+
+  it("drops a deleted column's cards, as the database cascade does", () => {
+    store().hydrateColumns([column("a", "b1", 0), column("b", "b1", 1)]);
+    store().hydrateCards([card("1", "a", 0), card("2", "b", 0)]);
+
+    store().reconcileColumn({
+      eventType: "DELETE",
+      schema: "public",
+      table: "columns",
+      commit_timestamp: new Date().toISOString(),
+      new: {},
+      old: { id: "a" },
+      errors: [],
+    });
+
+    expect(store().columns.map((c) => c.id)).toEqual(["b"]);
+    expect(store().cards.map((c) => c.id)).toEqual(["2"]);
+  });
 });
