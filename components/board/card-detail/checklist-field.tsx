@@ -2,10 +2,7 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type {
-  RealtimeChannel,
-  RealtimePostgresChangesPayload,
-} from "@supabase/supabase-js";
+import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import {
   createChecklistItem,
@@ -13,6 +10,7 @@ import {
   toggleChecklistItem,
 } from "@/lib/checklist/actions";
 import { reconcileChecklistItems } from "@/lib/realtime/reconcile";
+import { subscribeToTables } from "@/lib/realtime/subscribe";
 import { MAX_CHECKLIST_CONTENT_LENGTH } from "@/lib/checklist/service";
 import type { ChecklistItemRow } from "@/types";
 
@@ -22,8 +20,7 @@ const COUNTDOWN_THRESHOLD = 40;
 // items at the end (whole-integer positions), toggles complete with an
 // optimistic update, deletes on hover. Completion state persists and syncs to
 // other clients viewing the same card via a card-scoped Postgres Changes
-// subscription (auth'd with the session JWT before subscribing, like the board
-// realtime hook). Local state resyncs from fresh server props during render.
+// subscription. Local state resyncs from fresh server props during render.
 export function ChecklistField({
   cardId,
   items: initialItems,
@@ -49,46 +46,28 @@ export function ChecklistField({
   const [saving, startTransition] = useTransition();
 
   // Card-scoped Realtime subscription: checklist changes made by other clients
-  // viewing the same card appear here without a refresh. Auth the socket with
-  // the session JWT before subscribing (see the board realtime hook for the
-  // empty-access-token failure mode this prevents).
-  useEffect(() => {
-    const supabase = createClient();
-    let channel: RealtimeChannel | null = null;
-    let cancelled = false;
-
-    void (async () => {
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-      if (token) {
-        await supabase.realtime.setAuth(token);
-      }
-      if (cancelled) return;
-
-      channel = supabase.channel(`checklist-${cardId}`);
-      channel
-        .on(
-          "postgres_changes",
+  // viewing the same card appear here without a refresh.
+  useEffect(
+    () =>
+      subscribeToTables(createClient(), {
+        channelName: `checklist-${cardId}`,
+        bindings: [
           {
-            event: "*",
-            schema: "public",
             table: "checklist_items",
             filter: `card_id=eq.${cardId}`,
+            onChange: (payload) => {
+              setItems((prev) =>
+                reconcileChecklistItems(
+                  prev,
+                  payload as RealtimePostgresChangesPayload<ChecklistItemRow>,
+                ),
+              );
+            },
           },
-          (payload: RealtimePostgresChangesPayload<ChecklistItemRow>) => {
-            setItems((prev) => reconcileChecklistItems(prev, payload));
-          },
-        )
-        .subscribe();
-    })();
-
-    return () => {
-      cancelled = true;
-      if (channel) {
-        void supabase.removeChannel(channel);
-      }
-    };
-  }, [cardId]);
+        ],
+      }),
+    [cardId],
+  );
 
   const completed = items.filter((item) => item.is_complete).length;
   const showCountdown = input.length > MAX_CHECKLIST_CONTENT_LENGTH - COUNTDOWN_THRESHOLD;

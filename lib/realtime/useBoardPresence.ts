@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { RealtimeChannel } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
+import { authenticateRealtime } from "@/lib/realtime/subscribe";
 import type { PresenceState } from "@/types";
 
 // Board-scoped presence tracking via Broadcast channel. Each client tracks its
@@ -26,13 +27,7 @@ export function useBoardPresence({
     let cancelled = false;
 
     void (async () => {
-      // Ensure the Realtime socket is authenticated with the current user's
-      // JWT BEFORE subscribing, same auth-first pattern as useBoardRealtime.
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-      if (token) {
-        await supabase.realtime.setAuth(token);
-      }
+      await authenticateRealtime(supabase);
 
       if (cancelled) return;
 

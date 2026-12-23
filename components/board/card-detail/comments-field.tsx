@@ -2,13 +2,11 @@
 
 import { useEffect, useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import type {
-  RealtimeChannel,
-  RealtimePostgresChangesPayload,
-} from "@supabase/supabase-js";
+import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { createComment, deleteComment } from "@/lib/comments/actions";
 import { reconcileComments } from "@/lib/realtime/reconcile";
+import { subscribeToTables } from "@/lib/realtime/subscribe";
 import { MAX_COMMENT_LENGTH } from "@/lib/comments/service";
 import type { CommentRow } from "@/types";
 
@@ -18,9 +16,8 @@ const COUNTDOWN_THRESHOLD = 200;
 // append comments; only the author can delete their own (enforced by RLS, and
 // surfaced here as a delete button rendered only on the caller's comments).
 // Comments sync to other clients viewing the same card via a card-scoped
-// Postgres Changes subscription (auth'd with the session JWT before
-// subscribing, like the checklist and board realtime hooks). Local state
-// resyncs from fresh server props during render.
+// Postgres Changes subscription. Local state resyncs from fresh server props
+// during render.
 export function CommentsField({
   cardId,
   comments: initialComments,
@@ -48,46 +45,28 @@ export function CommentsField({
   const [saving, startTransition] = useTransition();
 
   // Card-scoped Realtime subscription: comments made by other clients viewing
-  // the same card appear here without a refresh. Auth the socket with the
-  // session JWT before subscribing (see the board realtime hook for the
-  // empty-access-token failure mode this prevents).
-  useEffect(() => {
-    const supabase = createClient();
-    let channel: RealtimeChannel | null = null;
-    let cancelled = false;
-
-    void (async () => {
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-      if (token) {
-        await supabase.realtime.setAuth(token);
-      }
-      if (cancelled) return;
-
-      channel = supabase.channel(`comments-${cardId}`);
-      channel
-        .on(
-          "postgres_changes",
+  // the same card appear here without a refresh.
+  useEffect(
+    () =>
+      subscribeToTables(createClient(), {
+        channelName: `comments-${cardId}`,
+        bindings: [
           {
-            event: "*",
-            schema: "public",
             table: "comments",
             filter: `card_id=eq.${cardId}`,
+            onChange: (payload) => {
+              setComments((prev) =>
+                reconcileComments(
+                  prev,
+                  payload as RealtimePostgresChangesPayload<CommentRow>,
+                ),
+              );
+            },
           },
-          (payload: RealtimePostgresChangesPayload<CommentRow>) => {
-            setComments((prev) => reconcileComments(prev, payload));
-          },
-        )
-        .subscribe();
-    })();
-
-    return () => {
-      cancelled = true;
-      if (channel) {
-        void supabase.removeChannel(channel);
-      }
-    };
-  }, [cardId]);
+        ],
+      }),
+    [cardId],
+  );
 
   const showCountdown =
     input.length > MAX_COMMENT_LENGTH - COUNTDOWN_THRESHOLD;

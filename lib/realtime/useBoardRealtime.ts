@@ -1,20 +1,15 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type {
-  RealtimeChannel,
-  RealtimePostgresChangesPayload,
-  REALTIME_SUBSCRIBE_STATES,
-} from "@supabase/supabase-js";
+import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { useBoardStore } from "@/lib/store/board";
+import {
+  subscribeToTables,
+  type RealtimeStatus,
+  type TableBinding,
+} from "@/lib/realtime/subscribe";
 import type { CardRow, ColumnRow } from "@/types";
-
-export type RealtimeStatus =
-  | "CONNECTING"
-  | "SUBSCRIBED"
-  | "CHANNEL_ERROR"
-  | "TIMED_OUT";
 
 // Board-scoped Realtime subscription: one Postgres Changes channel per board,
 // not per row. Subscribes to `columns` filtered by `board_id` and to `cards`
@@ -41,80 +36,50 @@ export function useBoardRealtime({
   const columnKey = [...columnIds].sort().join(",");
 
   useEffect(() => {
-    const supabase = createClient();
-    let channel: RealtimeChannel | null = null;
-    let cancelled = false;
+    const applyCards: TableBinding["onChange"] = (payload) => {
+      const store = useBoardStore.getState();
+      store.reconcileCard(payload as RealtimePostgresChangesPayload<CardRow>);
+      onCardsChange(useBoardStore.getState().cards);
+    };
 
-    void (async () => {
-      // Ensure the Realtime socket is authenticated with the current user's
-      // JWT BEFORE subscribing. The socket's accessToken callback reads the
-      // session asynchronously on connect; if the board mounts before that
-      // resolves, the join payload goes out without an access_token and
-      // Realtime RLS silently drops every event for the member. Setting auth
-      // from a resolved session first makes the JWT deterministic.
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-      if (token) {
-        await supabase.realtime.setAuth(token);
-      }
+    const applyColumns: TableBinding["onChange"] = (payload) => {
+      const store = useBoardStore.getState();
+      store.reconcileColumn(
+        payload as RealtimePostgresChangesPayload<ColumnRow>,
+      );
+      onColumnsChange(useBoardStore.getState().columns);
+    };
 
-      if (cancelled) return;
+    // Columns change within the board (create/rename/reorder/delete).
+    const bindings: TableBinding[] = [
+      {
+        table: "columns",
+        filter: `board_id=eq.${boardId}`,
+        onChange: applyColumns,
+      },
+    ];
 
-      channel = supabase.channel(`board-${boardId}`);
-
-      const applyCards = (payload: RealtimePostgresChangesPayload<CardRow>) => {
-        const store = useBoardStore.getState();
-        store.reconcileCard(payload);
-        onCardsChange(useBoardStore.getState().cards);
-      };
-
-      const applyColumns = (
-        payload: RealtimePostgresChangesPayload<ColumnRow>,
-      ) => {
-        const store = useBoardStore.getState();
-        store.reconcileColumn(payload);
-        onColumnsChange(useBoardStore.getState().columns);
-      };
-
-      // Columns change within the board (create/rename/reorder/delete).
-      channel
-        .on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "columns",
-            filter: `board_id=eq.${boardId}`,
-          },
-          applyColumns,
-        );
-
-      // Cards are scoped by their column ids (they have no board_id column).
-      // Skip the cards subscription entirely when the board has no columns;
-      // `column_id=in.()` with zero ids is an invalid Realtime filter.
-      if (columnKey) {
-        channel.on(
-          "postgres_changes",
-          {
-            event: "*",
-            schema: "public",
-            table: "cards",
-            filter: `column_id=in.(${columnKey})`,
-          },
-          applyCards,
-        );
-      }
-
-      channel.subscribe((channelStatus: REALTIME_SUBSCRIBE_STATES) => {
-        setStatus(channelStatus as RealtimeStatus);
+    // Cards are scoped by their column ids (they have no board_id column).
+    // Skip the cards subscription entirely when the board has no columns;
+    // `column_id=in.()` with zero ids is an invalid Realtime filter.
+    if (columnKey) {
+      bindings.push({
+        table: "cards",
+        filter: `column_id=in.(${columnKey})`,
+        onChange: applyCards,
       });
-    })();
+    }
+
+    const unsubscribe = subscribeToTables(createClient(), {
+      channelName: `board-${boardId}`,
+      bindings,
+      onStatus: setStatus,
+    });
 
     return () => {
-      cancelled = true;
-      if (channel) {
-        void supabase.removeChannel(channel);
-      }
+      unsubscribe();
+      // The next channel has not joined yet, so stop reporting the old status.
+      setStatus("CONNECTING");
     };
     // columnKey encodes the full column-id set, so it is the correct dependency
     // for resubscribing when that set changes.

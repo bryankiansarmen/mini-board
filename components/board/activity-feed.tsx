@@ -1,12 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type {
-  RealtimeChannel,
-  RealtimePostgresChangesPayload,
-} from "@supabase/supabase-js";
+import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
 import { reconcileActivities } from "@/lib/realtime/reconcile";
+import { subscribeToTables } from "@/lib/realtime/subscribe";
 import {
   formatActivityMessage,
   formatRelativeTime,
@@ -15,8 +13,7 @@ import type { ActivityLogRow, MemberListItem } from "@/types";
 
 // Activity feed panel: subscribes to activity_log INSERT events scoped to the
 // board, renders a newest-first list with formatted messages and relative
-// timestamps. The channel authenticates with the user's JWT before subscribing
-// (same pattern as useBoardRealtime) so RLS delivers rows correctly.
+// timestamps.
 
 export function ActivityFeed({
   boardId,
@@ -36,45 +33,28 @@ export function ActivityFeed({
     setActivities(initialActivities);
   }
 
-  useEffect(() => {
-    const supabase = createClient();
-    let channel: RealtimeChannel | null = null;
-    let cancelled = false;
-
-    void (async () => {
-      const { data } = await supabase.auth.getSession();
-      const token = data.session?.access_token;
-      if (token) {
-        await supabase.realtime.setAuth(token);
-      }
-
-      if (cancelled) return;
-
-      channel = supabase.channel(`activity-${boardId}`);
-
-      channel.on(
-        "postgres_changes",
-        {
-          event: "INSERT",
-          schema: "public",
-          table: "activity_log",
-          filter: `board_id=eq.${boardId}`,
-        },
-        (payload: RealtimePostgresChangesPayload<ActivityLogRow>) => {
-          setActivities((prev) => reconcileActivities(prev, payload));
-        },
-      );
-
-      channel.subscribe();
-    })();
-
-    return () => {
-      cancelled = true;
-      if (channel) {
-        void supabase.removeChannel(channel);
-      }
-    };
-  }, [boardId]);
+  useEffect(
+    () =>
+      subscribeToTables(createClient(), {
+        channelName: `activity-${boardId}`,
+        bindings: [
+          {
+            table: "activity_log",
+            event: "INSERT",
+            filter: `board_id=eq.${boardId}`,
+            onChange: (payload) => {
+              setActivities((prev) =>
+                reconcileActivities(
+                  prev,
+                  payload as RealtimePostgresChangesPayload<ActivityLogRow>,
+                ),
+              );
+            },
+          },
+        ],
+      }),
+    [boardId],
+  );
 
   // Build a lookup map from user_id to email for actor display.
   const memberEmails = new Map<string, string>();
