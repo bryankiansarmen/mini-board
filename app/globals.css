@@ -1,5 +1,18 @@
 @import "tailwindcss";
 
+/* dark: utilities follow the theme on <html>, and the system preference only
+   while no theme is set. */
+@custom-variant dark {
+  &:where([data-theme="dark"], [data-theme="dark"] *) {
+    @slot;
+  }
+  @media (prefers-color-scheme: dark) {
+    &:where(:root:not([data-theme]), :root:not([data-theme]) *) {
+      @slot;
+    }
+  }
+}
+
 /* -------------------------------------------------------------------------- */
 /* Design tokens — DESIGN_SYSTEM.md                                           */
 /* Light theme is the default (:root). Dark theme overrides via               */
@@ -18,7 +31,7 @@
   --color-accent: #4f46e5;
   --color-success: #16a34a;
   --color-warning: #d97706;
-  --color-danger: #dc2626;
+  --color-danger: #d42020;
   --color-on-accent: #ffffff;
   --color-on-danger: #ffffff;
   --color-on-warning: #18181b;

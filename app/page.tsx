@@ -156,7 +156,7 @@ export default async function HomePage() {
                 </div>
                 <div className="space-y-2">
                   <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-xs">
-                    <span className="inline-block rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-600 dark:text-amber-400">
+                    <span className="inline-block rounded bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-medium text-amber-700 dark:text-amber-400">
                       Design
                     </span>
                     <p className="mt-1 text-sm font-medium text-[var(--color-text-primary)]">
@@ -180,7 +180,7 @@ export default async function HomePage() {
                         </svg>
                         2/2
                       </span>
-                      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-600 dark:text-amber-400">
+                      <span className="rounded bg-amber-500/10 px-1.5 py-0.5 text-amber-700 dark:text-amber-400">
                         Tomorrow
                       </span>
                     </div>
@@ -244,7 +244,7 @@ export default async function HomePage() {
               {/* Done */}
               <div className="rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)] p-3">
                 <div className="mb-3 flex items-center justify-between">
-                  <span className="text-xs font-semibold text-[var(--color-success)] uppercase tracking-wider">
+                  <span className="text-xs font-semibold text-emerald-700 dark:text-[var(--color-success)] uppercase tracking-wider">
                     Done
                   </span>
                   <span className="rounded-full bg-[var(--color-surface-raised)] px-2 py-0.5 text-xs text-[var(--color-text-secondary)]">
@@ -252,16 +252,16 @@ export default async function HomePage() {
                   </span>
                 </div>
                 <div className="space-y-2">
-                  <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-xs opacity-80">
-                    <span className="inline-block rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-success)]">
+                  <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-xs">
+                    <span className="inline-block rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-[var(--color-success)]">
                       Auth
                     </span>
                     <p className="mt-1 text-sm font-medium text-[var(--color-text-primary)]">
                       Row Level Security authorization rules
                     </p>
                   </div>
-                  <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-xs opacity-80">
-                    <span className="inline-block rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-[var(--color-success)]">
+                  <div className="rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-3 shadow-xs">
+                    <span className="inline-block rounded bg-emerald-500/10 px-1.5 py-0.5 text-[10px] font-medium text-emerald-700 dark:text-[var(--color-success)]">
                       Database
                     </span>
                     <p className="mt-1 text-sm font-medium text-[var(--color-text-primary)]">

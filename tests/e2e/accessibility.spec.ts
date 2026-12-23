@@ -116,6 +116,28 @@ test.describe("Accessibility Pass (axe-core & keyboard nav)", () => {
     });
   }
 
+  // The stored app theme and the OS preference are set separately, so that
+  // styles following the wrong one are caught.
+  for (const theme of themes) {
+    for (const os of themes) {
+      test(`landing page has no critical or serious WCAG violations in ${theme.scheme} mode on a ${os.scheme} OS`, async ({
+        page,
+      }) => {
+        await page.emulateMedia({ colorScheme: os.scheme });
+        await page.addInitScript((stored) => {
+          localStorage.setItem("miniboard-theme", stored);
+        }, theme.scheme);
+        await page.goto("/");
+        await expect(
+          page.getByRole("button", { name: /Switch to .+ mode/ }),
+        ).toBeVisible();
+
+        await expectTheme(page, theme);
+        expect(await seriousViolations(page)).toEqual([]);
+      });
+    }
+  }
+
   test("keyboard navigation: focus management and move card menu", async ({
     page,
   }) => {

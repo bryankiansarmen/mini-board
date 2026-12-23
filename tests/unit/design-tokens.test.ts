@@ -29,13 +29,17 @@ const systemDark = themeBlock(
   "prefers-color-scheme: dark",
 );
 
-function luminance(theme: Record<string, string>, token: string): number {
+function channels(theme: Record<string, string>, token: string): number[] {
   const value = theme[token];
   if (!value) throw new Error(`${token} is not defined`);
   const hex = value.match(/^#([0-9a-f]{6})$/i)?.[1];
   if (!hex) throw new Error(`${token} is not a six digit hex color: ${value}`);
-  const [r, g, b] = [0, 2, 4].map((start) => {
-    const channel = parseInt(hex.slice(start, start + 2), 16) / 255;
+  return [0, 2, 4].map((start) => parseInt(hex.slice(start, start + 2), 16));
+}
+
+function luminance(color: number[]): number {
+  const [r, g, b] = color.map((value) => {
+    const channel = value / 255;
     return channel <= 0.04045
       ? channel / 12.92
       : ((channel + 0.055) / 1.055) ** 2.4;
@@ -43,28 +47,52 @@ function luminance(theme: Record<string, string>, token: string): number {
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 }
 
+function ratio(first: number, second: number): number {
+  const [high, low] = [first, second].sort((a, b) => b - a);
+  return (high + 0.05) / (low + 0.05);
+}
+
 function contrast(
   theme: Record<string, string>,
   foreground: string,
   background: string,
 ): number {
-  const [high, low] = [
-    luminance(theme, foreground),
-    luminance(theme, background),
-  ].sort((a, b) => b - a);
-  return (high + 0.05) / (low + 0.05);
+  return ratio(
+    luminance(channels(theme, foreground)),
+    luminance(channels(theme, background)),
+  );
 }
+
+// An element faded to `alpha` shows its own colors mixed with what is behind it.
+function fadedContrast(
+  theme: Record<string, string>,
+  foreground: string,
+  fill: string,
+  backdrop: string,
+  alpha: number,
+): number {
+  const behind = channels(theme, backdrop);
+  const [text, surface] = [foreground, fill].map((token) =>
+    luminance(
+      channels(theme, token).map(
+        (channel, index) => channel * alpha + behind[index] * (1 - alpha),
+      ),
+    ),
+  );
+  return ratio(text, surface);
+}
+
+const backgrounds = ["bg", "surface", "surface-raised"].map(
+  (name) => `--color-${name}`,
+);
 
 const pairs = [
   ...["accent", "danger", "warning"].map((name) => [
     `--color-on-${name}`,
     `--color-${name}`,
   ]),
-  ...["primary", "secondary"].flatMap((text) =>
-    ["bg", "surface", "surface-raised"].map((background) => [
-      `--color-text-${text}`,
-      `--color-${background}`,
-    ]),
+  ...["text-primary", "text-secondary", "danger"].flatMap((text) =>
+    backgrounds.map((background) => [`--color-${text}`, background]),
   ),
 ];
 
@@ -88,6 +116,19 @@ describe.each([
 ])("%s theme contrast", (_, theme) => {
   test.each(pairs)("%s on %s meets AA", (foreground, background) => {
     expect(contrast(theme, foreground, background)).toBeGreaterThanOrEqual(4.5);
+  });
+
+  // The danger button fades to 90% on hover.
+  test.each(backgrounds)("hovered danger button on %s meets AA", (backdrop) => {
+    expect(
+      fadedContrast(
+        theme,
+        "--color-on-danger",
+        "--color-danger",
+        backdrop,
+        0.9,
+      ),
+    ).toBeGreaterThanOrEqual(4.5);
   });
 });
 
