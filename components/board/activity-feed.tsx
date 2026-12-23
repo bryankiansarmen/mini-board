@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
+import { latestActivities } from "@/lib/activity/queries";
 import { createClient } from "@/lib/supabase/client";
 import {
   mergeActivities,
@@ -44,12 +45,7 @@ export function ActivityFeed({
     // can lack the latest ones. Reading once the channel is live picks up
     // whatever was written before it could be delivered as an event.
     async function load() {
-      const { data, error } = await supabase
-        .from("activity_log")
-        .select("*")
-        .eq("board_id", boardId)
-        .order("created_at", { ascending: false })
-        .limit(50);
+      const { data, error } = await latestActivities(supabase, boardId);
       if (cancelled) return;
       if (error) {
         console.error(`Failed to load activity: ${error.message}`);

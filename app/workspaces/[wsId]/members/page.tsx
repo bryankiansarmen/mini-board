@@ -3,6 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { MemberList } from "@/components/workspace/member-list";
+import { isMalformedId, unwrap } from "@/lib/boards/queries";
 import type { MemberListItem } from "@/types";
 
 export const metadata: Metadata = {
@@ -29,7 +30,11 @@ export default async function MembersPage({
   }
 
   const [workspaceResult, membershipResult, membersResult] = await Promise.all([
-    supabase.from("workspaces").select("id, name, owner_id").eq("id", wsId).maybeSingle(),
+    supabase
+      .from("workspaces")
+      .select("id, name, owner_id")
+      .eq("id", wsId)
+      .maybeSingle(),
     supabase
       .from("workspace_members")
       .select("role")
@@ -39,15 +44,20 @@ export default async function MembersPage({
     supabase.rpc("get_workspace_member_emails", { ws_id: wsId }),
   ]);
 
-  const workspace = workspaceResult.data;
-  const myRole = membershipResult.data?.role ?? "member";
+  if (isMalformedId(workspaceResult.error)) {
+    notFound();
+  }
+
+  const workspace = unwrap(workspaceResult);
 
   if (!workspace) {
     notFound();
   }
 
+  const myRole = unwrap(membershipResult)?.role ?? "member";
+
   const canManage = workspace.owner_id === user.id || myRole === "admin";
-  const members = (membersResult.data ?? []) as MemberListItem[];
+  const members = (unwrap(membersResult) ?? []) as MemberListItem[];
 
   return (
     <main className="flex min-h-full flex-1 flex-col">

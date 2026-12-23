@@ -4,6 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CreateBoardForm } from "@/components/board/create-board-form";
 import { BoardList } from "@/components/board/board-list";
+import { isMalformedId, unwrap } from "@/lib/boards/queries";
 import type { BoardRow } from "@/types";
 
 export const metadata: Metadata = {
@@ -48,15 +49,20 @@ export default async function BoardsPage({
       .order("position", { ascending: true }),
   ]);
 
-  const workspace = workspaceResult.data;
+  if (isMalformedId(workspaceResult.error)) {
+    notFound();
+  }
+
+  const workspace = unwrap(workspaceResult);
 
   if (!workspace) {
     notFound();
   }
 
   const canManage =
-    workspace.owner_id === user.id || membershipResult.data?.role === "admin";
-  const boards = (boardsResult.data ?? []) as BoardRow[];
+    workspace.owner_id === user.id ||
+    unwrap(membershipResult)?.role === "admin";
+  const boards = (unwrap(boardsResult) ?? []) as BoardRow[];
 
   return (
     <main className="flex min-h-full flex-1 flex-col">

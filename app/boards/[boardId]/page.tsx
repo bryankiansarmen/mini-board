@@ -4,20 +4,25 @@ import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
 import { CreateColumnForm } from "@/components/board/create-column-form";
 import { BoardView } from "@/components/board/board-view";
-import type {
-  ColumnRow,
-  CardRow,
-  ChecklistItemRow,
-  CommentRow,
-  MemberListItem,
-  ActivityLogRow,
-} from "@/types";
+import { loadBoard, unwrap } from "@/lib/boards/queries";
+import type { ChecklistItemRow, CommentRow } from "@/types";
 
 export const metadata: Metadata = {
   title: "Board | MiniBoard",
 };
 
 export const dynamic = "force-dynamic";
+
+// Keeps the order of the rows within each card.
+function groupByCard<T extends { card_id: string }>(
+  rows: T[],
+): Record<string, T[]> {
+  const byCard: Record<string, T[]> = {};
+  for (const row of rows) {
+    (byCard[row.card_id] ??= []).push(row);
+  }
+  return byCard;
+}
 
 export default async function BoardPage({
   params,
@@ -36,120 +41,35 @@ export default async function BoardPage({
     redirect("/login");
   }
 
-  const [boardResult, columnsResult] = await Promise.all([
+  // Checklist items and comments are filtered by board rather than by a list of
+  // card ids, which outgrows the request URL on a large board. Their errors are
+  // only looked at once the board is known to exist, since a malformed id fails
+  // these queries too.
+  const [data, checklistResult, commentsResult] = await Promise.all([
+    loadBoard(supabase, boardId),
     supabase
-      .from("boards")
-      .select("id, title, workspace_id")
-      .eq("id", boardId)
-      .maybeSingle(),
-    supabase
-      .from("columns")
-      .select("*")
-      .eq("board_id", boardId)
-      .order("position", { ascending: true }),
-  ]);
-
-  const board = boardResult.data;
-
-  if (!board) {
-    notFound();
-  }
-
-  const columns = (columnsResult.data ?? []) as ColumnRow[];
-
-  // Fetch the workspace, the workspace's members (for the assignee picker),
-  // and all cards in one parallel batch once the board is known. RLS scopes
-  // every row to boards the caller is a member of.
-  const [workspaceResult, membersResult, cardsResult] = await Promise.all([
-    supabase
-      .from("workspaces")
-      .select("id, name")
-      .eq("id", board.workspace_id)
-      .maybeSingle(),
-    supabase.rpc("get_workspace_member_emails", { ws_id: board.workspace_id }),
-    columns.length > 0
-      ? supabase
-          .from("cards")
-          .select("*")
-          .in(
-            "column_id",
-            columns.map((column) => column.id),
-          )
-          .order("position", { ascending: true })
-      : Promise.resolve({ data: [] }),
-  ]);
-
-  const workspace = workspaceResult.data;
-
-  if (!workspace) {
-    notFound();
-  }
-
-  const members = (membersResult.data ?? []) as MemberListItem[];
-  const cards = (cardsResult.data ?? []) as CardRow[];
-
-  // Checklist items for the board's cards, grouped by card so the detail modal
-  // can look up a card's list directly. Fetched only when the board has cards
-  // (an empty `.in()` filter would be invalid).
-  const checklistItems = await (async () => {
-    if (cards.length === 0) return [] as ChecklistItemRow[];
-    const { data } = await supabase
       .from("checklist_items")
-      .select("*")
-      .in(
-        "card_id",
-        cards.map((card) => card.id),
-      )
-      .order("position", { ascending: true });
-    return (data ?? []) as ChecklistItemRow[];
-  })();
-
-  const checklistItemsByCard = checklistItems.reduce<
-    Record<string, ChecklistItemRow[]>
-  >((acc, item) => {
-    if (!acc[item.card_id]) {
-      acc[item.card_id] = [];
-    }
-    acc[item.card_id].push(item);
-    return acc;
-  }, {});
-
-  // Comments for the board's cards, grouped by card so the detail modal can
-  // look up a card's thread directly. Oldest-first so the thread reads
-  // top-to-bottom chronologically. Fetched only when the board has cards.
-  const comments = await (async () => {
-    if (cards.length === 0) return [] as CommentRow[];
-    const { data } = await supabase
+      .select("*, cards!inner(columns!inner())")
+      .eq("cards.columns.board_id", boardId)
+      .order("position", { ascending: true }),
+    supabase
       .from("comments")
-      .select("*")
-      .in(
-        "card_id",
-        cards.map((card) => card.id),
-      )
-      .order("created_at", { ascending: true });
-    return (data ?? []) as CommentRow[];
-  })();
+      .select("*, cards!inner(columns!inner())")
+      .eq("cards.columns.board_id", boardId)
+      .order("created_at", { ascending: true }),
+  ]);
 
-  const commentsByCard = comments.reduce<Record<string, CommentRow[]>>(
-    (acc, comment) => {
-      if (!acc[comment.card_id]) {
-        acc[comment.card_id] = [];
-      }
-      acc[comment.card_id].push(comment);
-      return acc;
-    },
-    {},
+  if (!data) {
+    notFound();
+  }
+
+  const { board, workspace, columns, cards, members, activities } = data;
+  const checklistItemsByCard = groupByCard(
+    unwrap(checklistResult) as unknown as ChecklistItemRow[],
   );
-
-  // Activity log for the board, newest-first. RLS scopes every row to boards
-  // the caller is a member of. Fetched in parallel with comments for efficiency.
-  const activitiesResult = await supabase
-    .from("activity_log")
-    .select("*")
-    .eq("board_id", boardId)
-    .order("created_at", { ascending: false })
-    .limit(50);
-  const activities = (activitiesResult.data ?? []) as ActivityLogRow[];
+  const commentsByCard = groupByCard(
+    unwrap(commentsResult) as unknown as CommentRow[],
+  );
 
   return (
     <main className="flex min-h-full flex-1 flex-col">

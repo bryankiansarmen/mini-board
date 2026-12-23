@@ -7,6 +7,7 @@ import { logout } from "@/lib/auth/actions";
 import { CreateWorkspaceForm } from "@/components/workspace/create-workspace-form";
 import { JoinWorkspaceForm } from "@/components/workspace/join-workspace-form";
 import { InviteButton } from "@/components/workspace/invite-button";
+import { unwrap } from "@/lib/boards/queries";
 import type { WorkspaceRow } from "@/types";
 
 export const metadata: Metadata = {
@@ -37,9 +38,9 @@ export default async function WorkspacesPage() {
       .eq("user_id", user.id),
   ]);
 
-  const workspaces = workspacesResult.data ?? [];
+  const workspaces = unwrap(workspacesResult) ?? [];
   const adminWorkspaceIds = new Set(
-    (membershipsResult.data ?? [])
+    (unwrap(membershipsResult) ?? [])
       .filter((membership) => membership.role === "admin")
       .map((membership) => membership.workspace_id),
   );

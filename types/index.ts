@@ -57,6 +57,12 @@ export type CardRow = {
   updated_at: string;
 };
 
+export type CardBadges = {
+  checklistDone: number;
+  checklistTotal: number;
+  commentCount: number;
+};
+
 export type ChecklistItemRow = {
   id: string;
   card_id: string;
