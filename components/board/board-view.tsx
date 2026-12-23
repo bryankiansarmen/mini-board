@@ -373,6 +373,7 @@ export function BoardView({
   return (
     <>
       <DndContext
+        id="board-drag"
         sensors={sensors}
         collisionDetection={closestCenter}
         onDragStart={handleDragStart}

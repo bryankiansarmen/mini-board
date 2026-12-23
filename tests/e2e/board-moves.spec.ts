@@ -219,3 +219,24 @@ test("a second move stays put while the first one saves", async ({ page }) => {
 
   await hold.releaseNext();
 });
+
+// The drag context numbers itself unless it is given an id, and the server's
+// count runs ahead of the browser's with every board it renders.
+test("the server and the browser render the same board markup", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do"], { "To Do": ["A"] });
+  const mismatches: string[] = [];
+  page.on("console", (message) => {
+    if (/hydrat/i.test(message.text())) mismatches.push(message.text());
+  });
+
+  for (let load = 0; load < 2; load += 1) {
+    await page.reload();
+    await expect(page.locator('[data-realtime="SUBSCRIBED"]')).toBeVisible({
+      timeout: 15_000,
+    });
+  }
+
+  expect(mismatches).toEqual([]);
+});
