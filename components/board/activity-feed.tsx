@@ -112,7 +112,7 @@ export function ActivityFeed({
                 <span
                   title={actorEmail}
                   aria-label={actorEmail}
-                  className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[10px] font-semibold text-white"
+                  className="mt-0.5 inline-flex h-5 w-5 shrink-0 items-center justify-center rounded-full bg-[var(--color-accent)] text-[10px] font-semibold text-[var(--color-on-accent)]"
                 >
                   {actorEmail[0]?.toUpperCase() ?? "?"}
                 </span>

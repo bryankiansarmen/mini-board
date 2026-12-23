@@ -123,7 +123,7 @@ export function MemberList({
                       setRemoveError(null);
                       setMemberToRemove(member);
                     }}
-                    className="rounded-md border border-[var(--color-danger-muted)] px-2.5 py-1 text-xs font-medium text-[var(--color-danger)] transition-colors hover:border-[var(--color-danger)] hover:text-[var(--color-danger)] disabled:cursor-not-allowed disabled:opacity-60"
+                    className="rounded-md border border-[var(--color-border)] px-2.5 py-1 text-xs font-medium text-[var(--color-danger)] transition-colors hover:border-[var(--color-danger)] hover:text-[var(--color-danger)] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {busy ? "…" : "Remove"}
                   </button>

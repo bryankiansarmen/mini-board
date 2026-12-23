@@ -102,7 +102,7 @@ export function ConfirmDialog({
               type="button"
               disabled={pending}
               onClick={onConfirm}
-              className="rounded-md bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-white transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-danger)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+              className="rounded-md bg-[var(--color-danger)] px-4 py-2 text-sm font-medium text-[var(--color-on-danger)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-danger)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
             >
               {pending ? pendingLabel : confirmLabel}
             </button>

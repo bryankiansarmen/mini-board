@@ -15,7 +15,7 @@ export default async function SignupPage({
   const next = rawNext ? safeNextPath(rawNext) : undefined;
 
   return (
-    <main className="flex min-h-full flex-1 items-center justify-center bg-[var(--color-surface-secondary)] px-4 py-12">
+    <main className="flex min-h-full flex-1 items-center justify-center bg-[var(--color-bg)] px-4 py-12">
       <SignupForm next={next} />
     </main>
   );

@@ -33,7 +33,7 @@ export function PresenceStack({
           <span
             title={presence.userEmail}
             aria-label={presence.userEmail}
-            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-accent)] text-xs font-semibold text-white ring-2 ring-[var(--color-surface)]"
+            className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-[var(--color-accent)] text-xs font-semibold text-[var(--color-on-accent)] ring-2 ring-[var(--color-surface)]"
           >
             {initialsFromEmail(presence.userEmail)}
           </span>

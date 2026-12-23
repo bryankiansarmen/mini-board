@@ -1,9 +1,9 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import AxeBuilder from "@axe-core/playwright";
 
 const password = "correct-horse-battery-staple";
 
-async function setupBoard(page: import("@playwright/test").Page, id: string) {
+async function setupBoard(page: Page, id: string) {
   const email = `a11y-${id}-${Date.now()}-${Math.random().toString(36).slice(2, 6)}@example.com`;
   await page.goto("/signup");
   await page.getByLabel("Email").fill(email);
@@ -47,44 +47,74 @@ async function setupBoard(page: import("@playwright/test").Page, id: string) {
   ).toBeVisible();
 }
 
+// An overdue date puts the warning chip on both the card and its modal.
+async function makeCardOverdue(page: Page) {
+  await page.getByText("Accessible Card", { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Card details" });
+  await dialog.getByRole("button", { name: "Set due date" }).click();
+  await dialog.getByLabel("Due date").fill("2020-01-15");
+  await dialog.getByLabel("Due date").blur();
+  await expect(dialog.getByText("(Overdue)")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+}
+
+const themes = [
+  { scheme: "light", background: "rgb(250, 250, 250)" },
+  { scheme: "dark", background: "rgb(18, 18, 18)" },
+] as const;
+
+// Guards against a scan that silently runs in the other theme.
+async function expectTheme(page: Page, theme: (typeof themes)[number]) {
+  await expect(page.locator("html")).toHaveAttribute(
+    "data-theme",
+    theme.scheme,
+  );
+  await expect(page.locator("body")).toHaveCSS(
+    "background-color",
+    theme.background,
+  );
+}
+
+async function seriousViolations(page: Page) {
+  const results = await new AxeBuilder({ page })
+    .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
+    .analyze();
+
+  return results.violations.filter(
+    (v) => v.impact === "critical" || v.impact === "serious",
+  );
+}
+
 test.describe("Accessibility Pass (axe-core & keyboard nav)", () => {
-  test("board view has no critical or serious WCAG violations", async ({
-    page,
-  }) => {
-    await setupBoard(page, "view");
+  for (const theme of themes) {
+    test(`board view has no critical or serious WCAG violations in ${theme.scheme} mode`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme.scheme });
+      await setupBoard(page, `view-${theme.scheme}`);
+      await makeCardOverdue(page);
 
-    const accessibilityScanResults = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .analyze();
+      await expectTheme(page, theme);
+      expect(await seriousViolations(page)).toEqual([]);
+    });
 
-    const seriousOrCritical = accessibilityScanResults.violations.filter(
-      (v) => v.impact === "critical" || v.impact === "serious",
-    );
+    test(`card detail modal has no critical or serious WCAG violations in ${theme.scheme} mode`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme.scheme });
+      await setupBoard(page, `modal-${theme.scheme}`);
+      await makeCardOverdue(page);
 
-    expect(seriousOrCritical).toEqual([]);
-  });
+      await page.getByText("Accessible Card", { exact: true }).click();
+      await expect(
+        page.getByRole("dialog", { name: "Card details" }),
+      ).toBeVisible();
 
-  test("card detail modal has no critical or serious WCAG violations", async ({
-    page,
-  }) => {
-    await setupBoard(page, "modal");
-
-    await page.getByText("Accessible Card", { exact: true }).click();
-    await expect(page.getByRole("dialog")).toBeVisible();
-    await expect(
-      page.getByRole("dialog", { name: "Card details" }),
-    ).toBeVisible();
-
-    const accessibilityScanResults = await new AxeBuilder({ page })
-      .withTags(["wcag2a", "wcag2aa", "wcag21a", "wcag21aa"])
-      .analyze();
-
-    const seriousOrCritical = accessibilityScanResults.violations.filter(
-      (v) => v.impact === "critical" || v.impact === "serious",
-    );
-
-    expect(seriousOrCritical).toEqual([]);
-  });
+      await expectTheme(page, theme);
+      expect(await seriousViolations(page)).toEqual([]);
+    });
+  }
 
   test("keyboard navigation: focus management and move card menu", async ({
     page,

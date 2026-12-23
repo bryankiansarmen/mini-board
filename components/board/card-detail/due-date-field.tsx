@@ -69,7 +69,7 @@ export function DueDateField({ card }: { card: CardRow }) {
             onClick={() => setEditing(true)}
             className={`inline-flex items-center gap-1 rounded px-2 py-1 text-sm font-medium transition-colors focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] ${
               isOverdue(draft)
-                ? "bg-[var(--color-warning)] text-white hover:opacity-90"
+                ? "bg-[var(--color-warning)] text-[var(--color-on-warning)] hover:opacity-90"
                 : "bg-[var(--color-surface-raised)] text-[var(--color-text-primary)] hover:bg-[var(--color-border)]"
             }`}
           >

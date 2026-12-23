@@ -24,7 +24,7 @@ export default async function HomePage() {
             href="/"
             className="flex items-center gap-2 text-lg font-bold text-[var(--color-text-primary)]"
           >
-            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--color-accent)] text-white">
+            <span className="flex h-8 w-8 items-center justify-center rounded-md bg-[var(--color-accent)] text-[var(--color-on-accent)]">
               <svg
                 xmlns="http://www.w3.org/2000/svg"
                 width="18"
@@ -49,7 +49,7 @@ export default async function HomePage() {
             {user ? (
               <Link
                 href="/workspaces"
-                className="rounded-md bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+                className="rounded-md bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
               >
                 Workspaces
               </Link>
@@ -63,7 +63,7 @@ export default async function HomePage() {
                 </Link>
                 <Link
                   href="/signup"
-                  className="rounded-md bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-white transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+                  className="rounded-md bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
                 >
                   Sign up
                 </Link>
@@ -94,7 +94,7 @@ export default async function HomePage() {
             {user ? (
               <Link
                 href="/workspaces"
-                className="inline-flex h-11 items-center justify-center rounded-md bg-[var(--color-accent)] px-6 text-base font-medium text-white shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+                className="inline-flex h-11 items-center justify-center rounded-md bg-[var(--color-accent)] px-6 text-base font-medium text-[var(--color-on-accent)] shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
               >
                 Open Workspaces
               </Link>
@@ -102,7 +102,7 @@ export default async function HomePage() {
               <>
                 <Link
                   href="/signup"
-                  className="inline-flex h-11 items-center justify-center rounded-md bg-[var(--color-accent)] px-6 text-base font-medium text-white shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
+                  className="inline-flex h-11 items-center justify-center rounded-md bg-[var(--color-accent)] px-6 text-base font-medium text-[var(--color-on-accent)] shadow-sm transition-opacity hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
                 >
                   Get Started Free
                 </Link>
@@ -132,10 +132,10 @@ export default async function HomePage() {
               </div>
               <div className="flex items-center gap-2">
                 <div className="flex -space-x-1.5">
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-indigo-600 text-[10px] font-bold text-white ring-2 ring-[var(--color-surface)]">
+                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--color-accent)] text-[10px] font-bold text-[var(--color-on-accent)] ring-2 ring-[var(--color-surface)]">
                     AL
                   </div>
-                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-emerald-600 text-[10px] font-bold text-white ring-2 ring-[var(--color-surface)]">
+                  <div className="flex h-6 w-6 items-center justify-center rounded-full bg-[var(--color-accent)] text-[10px] font-bold text-[var(--color-on-accent)] ring-2 ring-[var(--color-surface)]">
                     KS
                   </div>
                 </div>
@@ -233,7 +233,7 @@ export default async function HomePage() {
                         </svg>
                         3 comments
                       </span>
-                      <div className="flex h-5 w-5 items-center justify-center rounded-full bg-indigo-600 text-[9px] font-bold text-white">
+                      <div className="flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-accent)] text-[9px] font-bold text-[var(--color-on-accent)]">
                         KS
                       </div>
                     </div>

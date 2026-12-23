@@ -28,7 +28,7 @@ export function DueDateChip({ dueDate }: { dueDate: string }) {
       title={overdue ? "Overdue" : undefined}
       className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-xs font-medium ${
         overdue
-          ? "bg-[var(--color-warning)] text-white"
+          ? "bg-[var(--color-warning)] text-[var(--color-on-warning)]"
           : "bg-[var(--color-surface-raised)] text-[var(--color-text-primary)]"
       }`}
     >
@@ -59,7 +59,7 @@ export function AssigneeAvatar({ email }: { email: string }) {
     <span
       title={email}
       aria-label={email}
-      className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-accent)] text-[10px] font-semibold text-white"
+      className="inline-flex h-5 w-5 items-center justify-center rounded-full bg-[var(--color-accent)] text-[10px] font-semibold text-[var(--color-on-accent)]"
     >
       {initialsFromEmail(email)}
     </span>
