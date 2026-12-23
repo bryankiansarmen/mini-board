@@ -1,4 +1,12 @@
 import { expect, test } from "@playwright/test";
+import {
+  addCard as addCardToColumn,
+  cardTitles,
+  column,
+  createBoard,
+  dragCardTo,
+  signUp as signUpUser,
+} from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -109,9 +117,11 @@ test("activity feed shows entries after card and column actions", async ({
   const feedList = feed.getByRole("log", { name: "Activity feed" });
   await expect(feedList.getByText("created").first()).toBeVisible({ timeout: 15_000 });
 
-  // Verify at least 2 activity entries exist (column + card creates).
-  const count = await feedList.locator("li").count();
-  expect(count).toBeGreaterThanOrEqual(2);
+  // Verify at least 2 activity entries exist (column + card creates). Entries
+  // are written after each response, so wait rather than count once.
+  await expect
+    .poll(() => feedList.locator("li").count())
+    .toBeGreaterThanOrEqual(2);
 
   await context.close();
 });
@@ -221,4 +231,57 @@ test("activity feed syncs in real time across two browser contexts", async ({
 
   await ownerContext.close();
   await memberContext.close();
+});
+
+test("reordering within a column is not logged as a move", async ({ page }) => {
+  await signUpUser(page, `e2e-activity-order-${Date.now()}@example.com`);
+  await createBoard(page, {
+    columns: ["To Do", "Done"],
+    cards: { "To Do": ["Alpha Card", "Beta Card"] },
+  });
+
+  const actionResponse = () =>
+    page.waitForResponse(
+      (response) =>
+        response.request().method() === "POST" &&
+        Boolean(response.request().headers()["next-action"]),
+    );
+
+  const reordered = actionResponse();
+  await dragCardTo(
+    page,
+    "Alpha Card",
+    page.getByText("Beta Card", { exact: true }),
+  );
+  await reordered;
+  await expect(cardTitles(page, "To Do")).toHaveText([
+    "Beta Card",
+    "Alpha Card",
+  ]);
+
+  const moved = actionResponse();
+  await dragCardTo(page, "Alpha Card", column(page, "Done"));
+  await moved;
+  await expect(cardTitles(page, "Done")).toHaveText(["Alpha Card"]);
+
+  // Entries are written after each response. Once the entry for a later action
+  // is stored, any entry from the two drags has had time to be stored too.
+  await addCardToColumn(page, "Done", "Marker Card");
+
+  await page.getByRole("button", { name: "Activity" }).click();
+  const feed = page.getByRole("log", { name: "Activity feed" });
+  await expect(feed.getByText('created "Marker Card"')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(
+    feed.getByText('moved "Alpha Card" from To Do to Done'),
+  ).toBeVisible({ timeout: 15_000 });
+
+  // Reload so the count comes from the stored log, not only from live events.
+  await page.reload();
+  await page.getByRole("button", { name: "Activity" }).click();
+  await expect(feed.getByText('created "Marker Card"')).toBeVisible({
+    timeout: 15_000,
+  });
+  await expect(feed.locator("li").filter({ hasText: "moved" })).toHaveCount(1);
 });

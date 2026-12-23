@@ -139,3 +139,16 @@ export function reconcileActivities(
 
   return sortActivities([...activities, incoming]);
 }
+
+// The log is append-only, so a snapshot can only add entries. Replacing the
+// list with one would drop entries that arrived live after it was read.
+export function mergeActivities(
+  activities: ActivityLogRow[],
+  loaded: ActivityLogRow[],
+): ActivityLogRow[] {
+  const known = new Set(activities.map((activity) => activity.id));
+  const added = loaded.filter((activity) => !known.has(activity.id));
+  return added.length === 0
+    ? activities
+    : sortActivities([...activities, ...added]);
+}

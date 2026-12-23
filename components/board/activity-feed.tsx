@@ -3,7 +3,10 @@
 import { useEffect, useState } from "react";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import { reconcileActivities } from "@/lib/realtime/reconcile";
+import {
+  mergeActivities,
+  reconcileActivities,
+} from "@/lib/realtime/reconcile";
 import { subscribeToTables } from "@/lib/realtime/subscribe";
 import {
   formatActivityMessage,
@@ -26,35 +29,62 @@ export function ActivityFeed({
 }) {
   const [activities, setActivities] = useState(initialActivities);
 
-  // Resync from props when the server round-trip delivers fresh data.
+  // Take in fresh data when the server round-trip delivers it.
   const [prevInitial, setPrevInitial] = useState(initialActivities);
   if (initialActivities !== prevInitial) {
     setPrevInitial(initialActivities);
-    setActivities(initialActivities);
+    setActivities((prev) => mergeActivities(prev, initialActivities));
   }
 
-  useEffect(
-    () =>
-      subscribeToTables(createClient(), {
-        channelName: `activity-${boardId}`,
-        bindings: [
-          {
-            table: "activity_log",
-            event: "INSERT",
-            filter: `board_id=eq.${boardId}`,
-            onChange: (payload) => {
-              setActivities((prev) =>
-                reconcileActivities(
-                  prev,
-                  payload as RealtimePostgresChangesPayload<ActivityLogRow>,
-                ),
-              );
-            },
+  useEffect(() => {
+    const supabase = createClient();
+    let cancelled = false;
+
+    // Entries are written after the server has rendered the page, so the props
+    // can lack the latest ones. Reading once the channel is live picks up
+    // whatever was written before it could be delivered as an event.
+    async function load() {
+      const { data, error } = await supabase
+        .from("activity_log")
+        .select("*")
+        .eq("board_id", boardId)
+        .order("created_at", { ascending: false })
+        .limit(50);
+      if (cancelled) return;
+      if (error) {
+        console.error(`Failed to load activity: ${error.message}`);
+        return;
+      }
+      setActivities((prev) => mergeActivities(prev, data as ActivityLogRow[]));
+    }
+
+    const unsubscribe = subscribeToTables(supabase, {
+      channelName: `activity-${boardId}`,
+      bindings: [
+        {
+          table: "activity_log",
+          event: "INSERT",
+          filter: `board_id=eq.${boardId}`,
+          onChange: (payload) => {
+            setActivities((prev) =>
+              reconcileActivities(
+                prev,
+                payload as RealtimePostgresChangesPayload<ActivityLogRow>,
+              ),
+            );
           },
-        ],
-      }),
-    [boardId],
-  );
+        },
+      ],
+      onStatus: (status) => {
+        if (status === "SUBSCRIBED") void load();
+      },
+    });
+
+    return () => {
+      cancelled = true;
+      unsubscribe();
+    };
+  }, [boardId]);
 
   // Build a lookup map from user_id to email for actor display.
   const memberEmails = new Map<string, string>();

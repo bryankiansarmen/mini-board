@@ -6,6 +6,7 @@ import {
   reconcileColumnList,
   reconcileComments,
   reconcileActivities,
+  mergeActivities,
 } from "@/lib/realtime/reconcile";
 import type {
   ActivityLogRow,
@@ -410,5 +411,30 @@ describe("reconcileActivities", () => {
     );
     // Same timestamp: b comes first (b > a).
     expect(next2.map((a) => a.id)).toEqual(["b", "a"]);
+  });
+});
+
+describe("mergeActivities", () => {
+  const first = activityLog(
+    "a",
+    "board-1",
+    "card_created",
+    "2026-01-01T00:00:00.000Z",
+  );
+  const second = activityLog(
+    "b",
+    "board-1",
+    "card_moved",
+    "2026-01-02T00:00:00.000Z",
+  );
+
+  it("adds loaded entries newest-first without repeating known ones", () => {
+    const next = mergeActivities([first], [second, first]);
+    expect(next.map((entry) => entry.id)).toEqual(["b", "a"]);
+  });
+
+  it("keeps a live entry that an older snapshot does not have", () => {
+    const next = mergeActivities([second, first], [first]);
+    expect(next.map((entry) => entry.id)).toEqual(["b", "a"]);
   });
 });

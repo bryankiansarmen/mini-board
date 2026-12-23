@@ -6,7 +6,7 @@ import {
   detectPositionDrift,
   renormalizePositions,
 } from "@/lib/shared/normalize";
-import { createActivity } from "@/lib/activity/service";
+import { logActivity } from "@/lib/activity/log";
 
 export type ColumnFormState = {
   error?: string;
@@ -56,8 +56,7 @@ export async function createColumn(
     return { error: insertError.message ?? "Failed to create column." };
   }
 
-  // Log activity (best-effort: failure doesn't block the user action).
-  void createActivity(supabase, {
+  logActivity(supabase, {
     boardId,
     action: "column_created",
     metadata: { columnTitle: title },
@@ -150,8 +149,7 @@ export async function deleteColumn(
     return { error: deleteError.message ?? "Failed to delete column." };
   }
 
-  // Log activity (best-effort: failure doesn't block the user action).
-  void createActivity(supabase, {
+  logActivity(supabase, {
     boardId: column.board_id,
     action: "column_deleted",
     metadata: { columnTitle: column.title, cardCount: cardCount ?? 0 },

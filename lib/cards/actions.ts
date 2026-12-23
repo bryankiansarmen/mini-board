@@ -10,7 +10,7 @@ import {
   updateCardDetails as updateCardDetailsService,
   type CardDetailUpdates,
 } from "@/lib/cards/service";
-import { createActivity } from "@/lib/activity/service";
+import { logActivity } from "@/lib/activity/log";
 
 export type CardFormState = {
   error?: string;
@@ -70,13 +70,12 @@ export async function createCard(
     return { error: insertError.message ?? "Failed to create card." };
   }
 
-  // Log activity (best-effort: failure doesn't block the user action).
   const { data: columnMeta } = await supabase
     .from("columns")
     .select("title")
     .eq("id", columnId)
     .maybeSingle();
-  void createActivity(supabase, {
+  logActivity(supabase, {
     boardId: column.board_id,
     action: "card_created",
     metadata: { cardTitle: title, columnTitle: columnMeta?.title ?? "Unknown" },
@@ -225,17 +224,19 @@ export async function moveCard(
     return { error: updateError.message ?? "Failed to move card." };
   }
 
-  // Log activity (best-effort: failure doesn't block the user action).
-  void createActivity(supabase, {
-    boardId: sourceColumn.board_id,
-    action: "card_moved",
-    metadata: {
-      cardTitle: card.title,
-      fromColumn: sourceColumn.title,
-      toColumn: targetColumn.title,
-    },
-    actorId: user.id,
-  });
+  // Reordering within a column is not a move worth reporting.
+  if (card.column_id !== toColumnId) {
+    logActivity(supabase, {
+      boardId: sourceColumn.board_id,
+      action: "card_moved",
+      metadata: {
+        cardTitle: card.title,
+        fromColumn: sourceColumn.title,
+        toColumn: targetColumn.title,
+      },
+      actorId: user.id,
+    });
+  }
 
   revalidatePath(`/boards/${sourceColumn.board_id}`);
   return {};
@@ -339,8 +340,7 @@ export async function deleteCard(
     return { error: deleteError.message ?? "Failed to delete card." };
   }
 
-  // Log activity (best-effort: failure doesn't block the user action).
-  void createActivity(supabase, {
+  logActivity(supabase, {
     boardId: column.board_id,
     action: "card_deleted",
     metadata: { cardTitle: card.title, columnTitle: column.title },
