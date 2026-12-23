@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { useRouter } from "next/navigation";
 import { moveCard, renormalizeCardPositions } from "@/lib/cards/actions";
 import {
   renormalizeColumnPositions,
@@ -41,7 +40,6 @@ export function useBoardMoves({
   onColumnsChange: (c: ColumnRow[]) => void;
   onError: (message: string) => void;
 }) {
-  const router = useRouter();
   const [cardPlaces] = useState(() =>
     createPendingPlaces<CardPlace>(
       (a, b) => a.columnId === b.columnId && a.position === b.position,
@@ -88,8 +86,6 @@ export function useBoardMoves({
     if (detectPositionDrift(positions)) {
       await succeeded(() => renormalizeCardPositions(place.columnId));
     }
-
-    router.refresh();
   }
 
   async function moveColumnTo(columnId: string, position: number) {
@@ -118,8 +114,6 @@ export function useBoardMoves({
     if (detectPositionDrift(positions)) {
       await succeeded(() => renormalizeColumnPositions(boardId));
     }
-
-    router.refresh();
   }
 
   return { moveCardTo, moveColumnTo };

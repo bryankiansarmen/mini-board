@@ -1,7 +1,6 @@
 "use client";
 
 import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { updateCard } from "@/lib/cards/actions";
@@ -24,7 +23,6 @@ export function Card({
   onOpenDetail: (cardId: string) => void;
   onMoveCard: (cardId: string, targetColumnId: string) => void;
 }) {
-  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(card.title);
   const [error, setError] = useState<string | null>(null);
@@ -102,7 +100,6 @@ export function Card({
       }
       setEditing(false);
       setError(null);
-      router.refresh();
     });
   }
 

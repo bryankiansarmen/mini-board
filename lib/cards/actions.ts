@@ -270,12 +270,14 @@ export async function renormalizeCardPositions(
     ),
   );
 
+  // A failure can leave some rows written, so revalidate either way.
+  revalidatePath(`/boards/${column.board_id}`);
+
   const failed = results.find((result) => result.error);
   if (failed) {
     return { error: failed.error?.message ?? "Failed to re-normalize cards." };
   }
 
-  revalidatePath(`/boards/${column.board_id}`);
   return {};
 }
 

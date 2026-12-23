@@ -212,11 +212,13 @@ export async function renormalizeColumnPositions(
     ),
   );
 
+  // A failure can leave some rows written, so revalidate either way.
+  revalidatePath(`/boards/${boardId}`);
+
   const failed = results.find((result) => result.error);
   if (failed) {
     return { error: failed.error?.message ?? "Failed to re-normalize columns." };
   }
 
-  revalidatePath(`/boards/${boardId}`);
   return {};
 }

@@ -367,7 +367,6 @@ export function BoardView({
         return;
       }
       setPendingDelete(null);
-      router.refresh();
     });
   }
 

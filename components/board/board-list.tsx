@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { deleteBoard } from "@/lib/boards/actions";
 import { BoardCard } from "@/components/board/board-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
@@ -14,7 +13,6 @@ export function BoardList({
   boards: BoardRow[];
   canManage: boolean;
 }) {
-  const router = useRouter();
   const [pendingDelete, setPendingDelete] = useState<BoardRow | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, startTransition] = useTransition();
@@ -30,7 +28,6 @@ export function BoardList({
         return;
       }
       setPendingDelete(null);
-      router.refresh();
     });
   }
 

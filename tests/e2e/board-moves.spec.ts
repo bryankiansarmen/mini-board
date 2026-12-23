@@ -39,6 +39,33 @@ async function setUpBoard(
   await createBoard(page, { columns, cards });
 }
 
+// Counts the requests that render the board, a Server Action or an RSC fetch,
+// from the call until two seconds after `act` has settled. Prefetches do not
+// count.
+async function boardRequestsDuring(page: Page, act: () => Promise<void>) {
+  // Setting up leaves refetches behind, and each new column restarts the
+  // subscription, which refetches. A reload with a live subscription is quiet.
+  await page.reload();
+  const live = page.locator('[data-realtime="SUBSCRIBED"]');
+  await expect(live).toBeVisible({ timeout: 15_000 });
+  await page.waitForTimeout(2000);
+
+  const requests: string[] = [];
+  page.on("request", (request) => {
+    const headers = request.headers();
+    if (!new URL(request.url()).pathname.startsWith("/boards/")) return;
+    if (headers["next-router-prefetch"]) return;
+    if (headers["next-router-segment-prefetch"]) return;
+    if (headers["next-action"]) requests.push("action");
+    else if (headers["rsc"]) requests.push("rsc");
+  });
+  await act();
+  await page.waitForTimeout(2000);
+  // A reconnect would have added a refetch of its own.
+  await expect(live).toBeVisible();
+  return requests;
+}
+
 async function chooseFromMenu(page: Page, subject: string, item: string) {
   await page.getByRole("button", { name: `Actions for ${subject}` }).click();
   await page.getByRole("menuitem", { name: item }).click();
@@ -144,4 +171,51 @@ test("a column moved twice returns to its saved place when both saves fail", asy
   await hold.releaseNext();
 
   await expect(headings).toHaveText(["To Do", "Doing", "Done"]);
+});
+
+test("one card rename makes one server request", async ({ page }) => {
+  await setUpBoard(page, ["To Do"], { "To Do": ["Draft"] });
+
+  const requests = await boardRequestsDuring(page, async () => {
+    await page.getByText("Draft", { exact: true }).dblclick();
+    const input = page.getByRole("textbox", { name: "Rename card" });
+    await input.fill("Final");
+    await input.press("Enter");
+    await expect(input).toHaveCount(0);
+    await expect(cardTitles(page, "To Do")).toHaveText(["Final"]);
+  });
+
+  expect(requests).toEqual(["action"]);
+});
+
+test("one card move makes one server request", async ({ page }) => {
+  await setUpBoard(page, ["To Do", "Done"], { "To Do": ["A"] });
+
+  const requests = await boardRequestsDuring(page, async () => {
+    await chooseFromMenu(page, "A", "Move to Done");
+    await expect(cardTitles(page, "Done")).toHaveText(["A"]);
+  });
+
+  expect(requests).toEqual(["action"]);
+});
+
+// Nothing else brings the second card back if the first save's render, which
+// predates the second move, reaches the screen.
+test("a second move stays put while the first one saves", async ({ page }) => {
+  await setUpBoard(page, ["To Do", "Done"], { "To Do": ["A", "B"] });
+  const hold = await holdServerActions(page);
+  await chooseFromMenu(page, "A", "Move to Done");
+  await chooseFromMenu(page, "B", "Move to Done");
+  await expect(cardTitles(page, "Done")).toHaveText(["A", "B"]);
+
+  const saved = page.waitForResponse(
+    (response) =>
+      response.request().headers()["next-action"] !== undefined,
+  );
+  await hold.releaseNext();
+  await (await saved).finished();
+  await page.waitForTimeout(1000);
+  expect(await cardTitles(page, "Done").allTextContents()).toEqual(["A", "B"]);
+
+  await hold.releaseNext();
 });

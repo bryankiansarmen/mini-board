@@ -1,7 +1,6 @@
 "use client";
 
 import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -40,7 +39,6 @@ export function Column({
   onMoveColumnLeft: () => void;
   onMoveColumnRight: () => void;
 }) {
-  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(column.title);
   const [error, setError] = useState<string | null>(null);
@@ -107,7 +105,6 @@ export function Column({
       }
       setEditing(false);
       setError(null);
-      router.refresh();
     });
   }
 
@@ -124,7 +121,6 @@ export function Column({
         return;
       }
       setCardToDelete(null);
-      router.refresh();
     });
   }
 

@@ -77,7 +77,6 @@ export function BoardCard({
       }
       setEditing(false);
       setError(null);
-      router.refresh();
     });
   }
 

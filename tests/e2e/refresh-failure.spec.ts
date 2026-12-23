@@ -137,6 +137,39 @@ test("keeps the open board and its draft when a refresh fails", async ({
   await memberContext.close();
 });
 
+test("keeps the board when the render after a save fails", async ({
+  browser,
+}) => {
+  const { member, ownerContext, memberContext, email, boardId } = await setup(
+    browser,
+    ["To Do"],
+  );
+
+  const notice = member.getByRole("status").filter({ hasText: NOTICE });
+  const renamed = column(member, "To Do").getByText("Beta", { exact: true });
+  const restore = breakBoardFor(email, boardId);
+  try {
+    await member.getByText("Alpha", { exact: true }).dblclick();
+    const input = member.getByRole("textbox", { name: "Rename card" });
+    await input.fill("Beta");
+    await input.press("Enter");
+
+    // The rename saved, and Realtime delivers what the failed render could not.
+    await expect(notice).toBeVisible();
+    await expect(renamed).toBeVisible();
+    await expect(member.getByText(LOAD_ERROR)).toHaveCount(0);
+  } finally {
+    restore();
+  }
+
+  await notice.getByRole("button", { name: "Retry" }).click();
+  await expect(notice).toHaveCount(0);
+  await expect(renamed).toBeVisible();
+
+  await ownerContext.close();
+  await memberContext.close();
+});
+
 test("shows the error page when the first load fails, and recovers", async ({
   browser,
 }) => {
