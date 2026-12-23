@@ -6,6 +6,7 @@ import {
   controlRealtime,
   setupSharedBoard,
 } from "./helpers";
+import { miniBoardDatabase } from "./database-guard";
 
 // Board queries run on the server, out of reach of request interception, so
 // failures are made in the database: a restrictive policy that raises for one
@@ -22,27 +23,30 @@ try {
   // Variables already set in the environment are enough.
 }
 
-// The database of the stack the app under test talks to, found through the API
-// port so that another project's stack can never be picked by name.
-function databaseContainer() {
-  const { port } = new URL(process.env.NEXT_PUBLIC_SUPABASE_URL!);
-  const gateway = execFileSync("docker", [
-    "ps",
-    "--filter",
-    `publish=${port}`,
-    "--format",
-    "{{.Names}}",
-  ])
-    .toString()
-    .trim();
-  expect(gateway).toMatch(/^supabase_kong_/);
-  return gateway.replace("supabase_kong_", "supabase_db_");
-}
+// Resolved before any test signs up, so that a run pointed at the wrong stack
+// stops without having done anything.
+let database: string;
+
+test.beforeAll(() => {
+  database = miniBoardDatabase(process.env.NEXT_PUBLIC_SUPABASE_URL, (port) =>
+    execFileSync("docker", [
+      "ps",
+      "--filter",
+      `publish=${port}`,
+      "--format",
+      "{{.Names}}",
+    ])
+      .toString()
+      .split("\n")
+      .map((name) => name.trim())
+      .filter(Boolean),
+  );
+});
 
 function sql(statement: string) {
   execFileSync("docker", [
     "exec",
-    databaseContainer(),
+    database,
     "psql",
     "-U",
     "postgres",
