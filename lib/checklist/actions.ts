@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getActionContext } from "@/lib/auth/action-context";
 import {
   createChecklistItem as createChecklistItemService,
   toggleChecklistItem as toggleChecklistItemService,
@@ -17,15 +17,11 @@ export async function createChecklistItem(
   cardId: string,
   content: string,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to add a checklist item." };
+  const context = await getActionContext("add a checklist item");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const result = await createChecklistItemService(supabase, { cardId, content });
   if (!result.ok) {
@@ -40,15 +36,11 @@ export async function toggleChecklistItem(
   itemId: string,
   isComplete: boolean,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to update a checklist item." };
+  const context = await getActionContext("update a checklist item");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const result = await toggleChecklistItemService(supabase, {
     itemId,
@@ -65,15 +57,11 @@ export async function toggleChecklistItem(
 export async function deleteChecklistItem(
   itemId: string,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to delete a checklist item." };
+  const context = await getActionContext("delete a checklist item");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const result = await deleteChecklistItemService(supabase, { itemId });
   if (!result.ok) {

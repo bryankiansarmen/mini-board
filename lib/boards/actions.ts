@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getActionContext } from "@/lib/auth/action-context";
+import { NAME_MAX, parseTitle } from "@/lib/shared/title";
 
 export type BoardFormState = {
   error?: string;
@@ -17,21 +18,17 @@ export async function createBoard(
   _prevState: BoardFormState,
   formData: FormData,
 ): Promise<BoardFormState> {
-  const title = String(formData.get("title") ?? "").trim();
-
-  if (!title) {
-    return { error: "Board title is required." };
+  const parsed = parseTitle(formData.get("title"), "Board title", NAME_MAX);
+  if (!parsed.ok) {
+    return { error: parsed.error };
   }
+  const { title } = parsed;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to create a board." };
+  const context = await getActionContext("create a board");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   // Append new boards after the current last one so ordering is deterministic
   // (position is a float; fractional inserts come later with reordering).
@@ -62,21 +59,17 @@ export async function renameBoard(
   _prevState: BoardFormState,
   formData: FormData,
 ): Promise<BoardFormState> {
-  const title = String(formData.get("title") ?? "").trim();
-
-  if (!title) {
-    return { error: "Board title is required." };
+  const parsed = parseTitle(formData.get("title"), "Board title", NAME_MAX);
+  if (!parsed.ok) {
+    return { error: parsed.error };
   }
+  const { title } = parsed;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to rename a board." };
+  const context = await getActionContext("rename a board");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const { data: board } = await supabase
     .from("boards")
@@ -104,15 +97,11 @@ export async function renameBoard(
 export async function deleteBoard(
   boardId: string,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to delete a board." };
+  const context = await getActionContext("delete a board");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const { data: board } = await supabase
     .from("boards")

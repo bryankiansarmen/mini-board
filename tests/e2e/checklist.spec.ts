@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -225,10 +226,7 @@ test("a checklist item added in one context appears and toggles in another viewi
   await addCard(owner, "Sync Card");
 
   await signUp(member, memberEmail);
-  await member.getByLabel("Invite code").fill(code);
-  await member.getByRole("button", { name: "Join workspace" }).click();
-  await expect(member.getByText(workspaceName)).toBeVisible();
-  await openBoardsPage(member, workspaceName);
+  await joinWithCode(member, code);
   await expect(member.getByText(boardTitle)).toBeVisible();
   await openBoard(member, boardTitle);
   await expect(member.getByText("Sync Card", { exact: true })).toBeVisible();

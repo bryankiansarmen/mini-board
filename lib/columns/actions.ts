@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getActionContext } from "@/lib/auth/action-context";
+import { NAME_MAX, parseTitle } from "@/lib/shared/title";
 import {
   detectPositionDrift,
   renormalizePositions,
@@ -21,21 +22,17 @@ export async function createColumn(
   _prevState: ColumnFormState,
   formData: FormData,
 ): Promise<ColumnFormState> {
-  const title = String(formData.get("title") ?? "").trim();
-
-  if (!title) {
-    return { error: "Column title is required." };
+  const parsed = parseTitle(formData.get("title"), "Column title", NAME_MAX);
+  if (!parsed.ok) {
+    return { error: parsed.error };
   }
+  const { title } = parsed;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to create a column." };
+  const context = await getActionContext("create a column");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase, user } = context;
 
   // Append new columns after the current last one so ordering is deterministic.
   const { data: lastColumn } = await supabase
@@ -72,21 +69,17 @@ export async function renameColumn(
   _prevState: ColumnFormState,
   formData: FormData,
 ): Promise<ColumnFormState> {
-  const title = String(formData.get("title") ?? "").trim();
-
-  if (!title) {
-    return { error: "Column title is required." };
+  const parsed = parseTitle(formData.get("title"), "Column title", NAME_MAX);
+  if (!parsed.ok) {
+    return { error: parsed.error };
   }
+  const { title } = parsed;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to rename a column." };
+  const context = await getActionContext("rename a column");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const { data: column } = await supabase
     .from("columns")
@@ -114,15 +107,11 @@ export async function renameColumn(
 export async function deleteColumn(
   columnId: string,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to delete a column." };
+  const context = await getActionContext("delete a column");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase, user } = context;
 
   const { data: column } = await supabase
     .from("columns")
@@ -164,15 +153,11 @@ export async function reorderColumn(
   columnId: string,
   newPosition: number,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to reorder a column." };
+  const context = await getActionContext("reorder a column");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const { data: column } = await supabase
     .from("columns")
@@ -203,15 +188,11 @@ export async function reorderColumn(
 export async function renormalizeColumnPositions(
   boardId: string,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to re-normalize column positions." };
+  const context = await getActionContext("re-normalize column positions");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const { data: columns } = await supabase
     .from("columns")

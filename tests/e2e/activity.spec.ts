@@ -1,12 +1,5 @@
 import { expect, test } from "@playwright/test";
-import {
-  addCard as addCardToColumn,
-  cardTitles,
-  column,
-  createBoard,
-  dragCardTo,
-  signUp as signUpUser,
-} from "./helpers";
+import { addCard as addCardToColumn, cardTitles, column, createBoard, dragCardTo, signUp as signUpUser, joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -208,10 +201,7 @@ test("activity feed syncs in real time across two browser contexts", async ({
 
   // Sign in the member and join the workspace.
   await signUp(member, memberEmail);
-  await member.getByLabel("Invite code").fill(code);
-  await member.getByRole("button", { name: "Join workspace" }).click();
-  await expect(member.getByText(workspaceName)).toBeVisible();
-  await openBoardsPage(member, workspaceName);
+  await joinWithCode(member, code);
   await expect(member.getByText(boardTitle)).toBeVisible();
   await openBoard(member, boardTitle);
   await expect(member.getByText("Sync Card", { exact: true })).toBeVisible();

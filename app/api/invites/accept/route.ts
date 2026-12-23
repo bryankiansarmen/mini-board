@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { createClient } from "@/lib/supabase/server";
 import { createServiceClient } from "@/lib/supabase/service";
+import { normalizeInviteCode } from "@/lib/invites/code";
 import { acceptInviteCode } from "@/lib/invites/service";
 
 export async function POST(request: Request) {
@@ -17,7 +18,7 @@ export async function POST(request: Request) {
   let code: string;
   try {
     const body = await request.json();
-    code = String(body?.code ?? "").trim();
+    code = normalizeInviteCode(String(body?.code ?? ""));
   } catch {
     return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
   }

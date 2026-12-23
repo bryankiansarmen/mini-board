@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getActionContext } from "@/lib/auth/action-context";
+import { CARD_TITLE_MAX, parseTitle } from "@/lib/shared/title";
 import {
   detectPositionDrift,
   renormalizePositions,
@@ -25,21 +26,17 @@ export async function createCard(
   _prevState: CardFormState,
   formData: FormData,
 ): Promise<CardFormState> {
-  const title = String(formData.get("title") ?? "").trim();
-
-  if (!title) {
-    return { error: "Card title is required." };
+  const parsed = parseTitle(formData.get("title"), "Card title", CARD_TITLE_MAX);
+  if (!parsed.ok) {
+    return { error: parsed.error };
   }
+  const { title } = parsed;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to create a card." };
+  const context = await getActionContext("create a card");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase, user } = context;
 
   const { data: column } = await supabase
     .from("columns")
@@ -91,21 +88,17 @@ export async function updateCard(
   _prevState: CardFormState,
   formData: FormData,
 ): Promise<CardFormState> {
-  const title = String(formData.get("title") ?? "").trim();
-
-  if (!title) {
-    return { error: "Card title is required." };
+  const parsed = parseTitle(formData.get("title"), "Card title", CARD_TITLE_MAX);
+  if (!parsed.ok) {
+    return { error: parsed.error };
   }
+  const { title } = parsed;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to rename a card." };
+  const context = await getActionContext("rename a card");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const { data: card } = await supabase
     .from("cards")
@@ -147,15 +140,11 @@ export async function updateCardDetails(
   cardId: string,
   updates: CardDetailUpdates,
 ): Promise<{ error?: string; updatedAt?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to update a card." };
+  const context = await getActionContext("update a card");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const result = await updateCardDetailsService(supabase, { cardId, updates });
   if (!result.ok) {
@@ -171,15 +160,11 @@ export async function moveCard(
   toColumnId: string,
   newPosition: number,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to move a card." };
+  const context = await getActionContext("move a card");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase, user } = context;
 
   const { data: card } = await supabase
     .from("cards")
@@ -249,15 +234,11 @@ export async function moveCard(
 export async function renormalizeCardPositions(
   columnId: string,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to re-normalize card positions." };
+  const context = await getActionContext("re-normalize card positions");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const { data: column } = await supabase
     .from("columns")
@@ -301,15 +282,11 @@ export async function renormalizeCardPositions(
 export async function deleteCard(
   cardId: string,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to delete a card." };
+  const context = await getActionContext("delete a card");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase, user } = context;
 
   const { data: card } = await supabase
     .from("cards")

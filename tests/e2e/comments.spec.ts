@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -219,10 +220,7 @@ test("a comment added in one context appears in another, and only its author can
   await addCard(owner, "Sync Card");
 
   await signUp(member, memberEmail);
-  await member.getByLabel("Invite code").fill(code);
-  await member.getByRole("button", { name: "Join workspace" }).click();
-  await expect(member.getByText(workspaceName)).toBeVisible();
-  await openBoardsPage(member, workspaceName);
+  await joinWithCode(member, code);
   await expect(member.getByText(boardTitle)).toBeVisible();
   await openBoard(member, boardTitle);
   await expect(member.getByText("Sync Card", { exact: true })).toBeVisible();

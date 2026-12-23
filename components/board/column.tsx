@@ -10,7 +10,7 @@ import { deleteCard } from "@/lib/cards/actions";
 import { Card } from "@/components/board/card";
 import { ColumnMenu } from "@/components/board/column-menu";
 import { CreateCardForm } from "@/components/board/create-card-form";
-import { DeleteCardModal } from "@/components/board/delete-card-modal";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { ColumnRow, CardRow, MemberListItem } from "@/types";
 
 export function Column({
@@ -265,13 +265,25 @@ export function Column({
         </p>
       )}
 
-      <DeleteCardModal
-        card={cardToDelete}
-        deleting={isDeletingCard}
+      <ConfirmDialog
+        open={cardToDelete !== null}
+        title="Delete card?"
+        confirmLabel="Delete card"
+        pendingLabel="Deleting…"
+        pending={isDeletingCard}
         error={deleteError}
-        onCancel={() => setCardToDelete(null)}
+        onCancel={() => {
+          setCardToDelete(null);
+          setDeleteError(null);
+        }}
         onConfirm={confirmDeleteCard}
-      />
+      >
+        Are you sure you want to delete{" "}
+        <span className="font-medium text-[var(--color-text-primary)]">
+          {cardToDelete?.title}
+        </span>
+        ? <span className="block">This action cannot be undone.</span>
+      </ConfirmDialog>
     </div>
   );
 }

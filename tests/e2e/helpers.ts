@@ -111,6 +111,13 @@ export async function createBoard(
   return { workspaceName, boardTitle };
 }
 
+// Joining lands on the joined workspace's boards.
+export async function joinWithCode(page: Page, code: string) {
+  await page.getByLabel("Invite code").fill(code);
+  await page.getByRole("button", { name: "Join workspace" }).click();
+  await expect(page).toHaveURL(/\/workspaces\/.+\/boards/);
+}
+
 // Without a live subscription, a two-context assertion would pass for the
 // wrong reason or flake on connection setup.
 async function waitForRealtime(page: Page) {
@@ -138,10 +145,7 @@ export async function setupSharedBoard(browser: Browser, columns: string[]) {
   await createWorkspaceBoard(owner, workspaceName, boardTitle, columns);
 
   await signUp(member, `e2e-shared-member-${stamp}@example.com`);
-  await member.getByLabel("Invite code").fill(code!);
-  await member.getByRole("button", { name: "Join workspace" }).click();
-  await expect(member.getByText(workspaceName)).toBeVisible();
-  await openBoardsPage(member, workspaceName);
+  await joinWithCode(member, code!);
   await openBoard(member, boardTitle);
 
   await waitForRealtime(owner);

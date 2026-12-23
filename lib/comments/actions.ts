@@ -1,7 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getActionContext } from "@/lib/auth/action-context";
 import {
   createComment as createCommentService,
   deleteComment as deleteCommentService,
@@ -16,15 +16,11 @@ export async function createComment(
   cardId: string,
   body: string,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to add a comment." };
+  const context = await getActionContext("add a comment");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase, user } = context;
 
   const result = await createCommentService(supabase, {
     cardId,
@@ -42,15 +38,11 @@ export async function createComment(
 export async function deleteComment(
   commentId: string,
 ): Promise<{ error?: string }> {
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to delete a comment." };
+  const context = await getActionContext("delete a comment");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase } = context;
 
   const result = await deleteCommentService(supabase, { commentId });
   if (!result.ok) {

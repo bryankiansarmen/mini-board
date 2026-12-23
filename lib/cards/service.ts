@@ -1,4 +1,5 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
+import { CARD_TITLE_MAX, parseTitle } from "@/lib/shared/title";
 
 // Card detail field updates, extracted out of the server action so integration
 // tests can exercise them against real RLS without a Next.js request context.
@@ -87,17 +88,11 @@ export async function updateCardDetails(
   const payload: Record<string, unknown> = {};
 
   if (updates.title !== undefined) {
-    const title = updates.title.trim();
-    if (!title) {
-      return { ok: false, error: "Card title is required." };
+    const parsed = parseTitle(updates.title, "Card title", CARD_TITLE_MAX);
+    if (!parsed.ok) {
+      return parsed;
     }
-    if (title.length > 200) {
-      return {
-        ok: false,
-        error: "Card title must be 200 characters or fewer.",
-      };
-    }
-    payload.title = title;
+    payload.title = parsed.title;
   }
 
   if (updates.description !== undefined) {

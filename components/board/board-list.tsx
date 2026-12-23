@@ -4,7 +4,7 @@ import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { deleteBoard } from "@/lib/boards/actions";
 import { BoardCard } from "@/components/board/board-card";
-import { DeleteBoardModal } from "@/components/board/delete-board-modal";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { BoardRow } from "@/types";
 
 export function BoardList({
@@ -54,13 +54,26 @@ export function BoardList({
         </p>
       )}
 
-      <DeleteBoardModal
-        board={pendingDelete}
-        deleting={isDeleting}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete board?"
+        confirmLabel="Delete board"
+        pendingLabel="Deleting…"
+        pending={isDeleting}
         error={deleteError}
-        onCancel={() => setPendingDelete(null)}
+        onCancel={() => {
+          setPendingDelete(null);
+          setDeleteError(null);
+        }}
         onConfirm={confirmDelete}
-      />
+      >
+        Are you sure you want to delete{" "}
+        <span className="font-medium text-[var(--color-text-primary)]">
+          {pendingDelete?.title}
+        </span>
+        ? This will also delete all columns and cards inside it. This action
+        cannot be undone.
+      </ConfirmDialog>
     </>
   );
 }

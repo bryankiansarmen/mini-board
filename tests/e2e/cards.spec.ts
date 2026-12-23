@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -530,11 +531,7 @@ test("a plain member sees cards in a shared board, a non-member does not", async
 
   // Member B joins via the invite code and sees the board and its card.
   await signUp(pageB, emailB);
-  await pageB.getByLabel("Invite code").fill(code);
-  await pageB.getByRole("button", { name: "Join workspace" }).click();
-  await expect(pageB.getByText(workspaceName)).toBeVisible();
-
-  await openBoardsPage(pageB, workspaceName);
+  await joinWithCode(pageB, code);
   await expect(pageB.getByText(boardTitle)).toBeVisible();
   await openBoard(pageB, boardTitle);
   await expect(pageB.getByText("Shared Card", { exact: true })).toBeVisible();

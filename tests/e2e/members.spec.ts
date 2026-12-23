@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -19,8 +20,8 @@ async function joinWorkspace(
   code: string,
 ) {
   await signUp(page, email);
-  await page.getByLabel("Invite code").fill(code);
-  await page.getByRole("button", { name: "Join workspace" }).click();
+  await joinWithCode(page, code);
+  await page.goto("/workspaces");
   await expect(page.getByText(workspaceName)).toBeVisible();
 }
 
@@ -119,6 +120,77 @@ test("a plain member sees the member list but no remove/promote actions", async 
   await expect(pageB.getByText(emailB)).toBeVisible();
   await expect(pageB.getByRole("button", { name: "Remove" })).toHaveCount(0);
   await expect(pageB.getByRole("button", { name: /Make/ })).toHaveCount(0);
+
+  await contextA.close();
+  await contextB.close();
+});
+
+test("removing a member asks for confirmation first", async ({ browser }) => {
+  const contextA = await browser.newContext();
+  const contextB = await browser.newContext();
+  const pageA = await contextA.newPage();
+  const pageB = await contextB.newPage();
+
+  const stamp = Date.now();
+  const workspaceName = `Members Remove WS ${stamp}`;
+  const emailA = `e2e-members-e-${stamp}@example.com`;
+  const emailB = `e2e-members-f-${stamp + 1}@example.com`;
+
+  await signUp(pageA, emailA);
+  await pageA.getByLabel("Workspace name").fill(workspaceName);
+  await pageA.getByRole("button", { name: "Create workspace" }).click();
+  await expect(pageA.getByText(workspaceName)).toBeVisible();
+  await pageA.getByRole("button", { name: `Invite ${workspaceName}` }).click();
+  const code = await pageA.getByTestId("invite-code").textContent();
+
+  await joinWorkspace(pageB, emailB, workspaceName, code!);
+  await openMembersPage(pageA, workspaceName);
+
+  const remove = pageA.getByRole("button", { name: "Remove", exact: true });
+  const dialog = pageA.getByRole("dialog", { name: "Remove member?" });
+  const cancel = dialog.getByRole("button", { name: "Cancel" });
+
+  await remove.click();
+  await expect(dialog).toContainText(
+    `${emailB} will lose access to every board in this workspace.`,
+  );
+  await expect(cancel).toBeFocused();
+  await cancel.click();
+  await expect(dialog).toHaveCount(0);
+  await expect(pageA.getByText(emailB)).toBeVisible();
+
+  await remove.click();
+  await pageA.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await expect(remove).toBeFocused();
+
+  // Hold the removal to check that it cannot be cancelled or repeated.
+  let release: () => void = () => {};
+  const released = new Promise<void>((resolve) => {
+    release = resolve;
+  });
+  let requests = 0;
+  await pageA.route("**/api/members/*", async (route) => {
+    requests += 1;
+    await released;
+    await route.fallback();
+  });
+
+  await remove.click();
+  await dialog.getByRole("button", { name: "Remove member" }).click();
+  await expect(
+    dialog.getByRole("button", { name: "Removing…" }),
+  ).toBeDisabled();
+  await expect(cancel).toBeDisabled();
+  await pageA.keyboard.press("Escape");
+  await pageA.mouse.click(5, 5);
+  await expect(dialog).toBeVisible();
+  release();
+
+  await expect(dialog).toHaveCount(0);
+  await expect(pageA.getByText(emailB)).toHaveCount(0);
+  await expect(pageA.getByText(emailA)).toBeVisible();
+  expect(requests).toBe(1);
 
   await contextA.close();
   await contextB.close();

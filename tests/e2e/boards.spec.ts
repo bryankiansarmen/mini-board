@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -39,8 +40,8 @@ async function joinWorkspace(
   code: string,
 ) {
   await signUp(page, email);
-  await page.getByLabel("Invite code").fill(code);
-  await page.getByRole("button", { name: "Join workspace" }).click();
+  await joinWithCode(page, code);
+  await page.goto("/workspaces");
   await expect(page.getByText(workspaceName)).toBeVisible();
 }
 

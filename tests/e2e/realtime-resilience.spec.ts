@@ -174,8 +174,7 @@ for (const { route, remove } of [
     );
     await addCard(owner, "Doomed", "Open Card");
 
-    // Hold the delete so the card can still be opened while it is in flight,
-    // by dismissing the confirmation with Escape.
+    // Hold the delete and open the card while it is in flight.
     let release: () => void = () => {};
     const released = new Promise<void>((resolve) => {
       release = resolve;
@@ -191,15 +190,25 @@ for (const { route, remove } of [
 
     await remove(owner);
     await expect.poll(() => held).toBe(true);
+    // The confirmation stays up until the delete settles.
     await owner.keyboard.press("Escape");
-    await openCard(owner, "Open Card");
+    const confirmation = owner.getByRole("dialog", { name: /^Delete / });
+    await expect(confirmation).toBeVisible();
+    // The confirmation covers the board, so the click is sent to the card
+    // itself.
+    await cardTitles(owner, "Doomed").dispatchEvent("click");
+    await expect(
+      owner.getByRole("dialog", { name: "Card details" }),
+    ).toBeVisible();
     release();
 
     await expect(
       owner.getByRole("dialog", { name: "Card details" }),
     ).toHaveCount(0, { timeout: 15_000 });
     await expect(owner.getByText("Open Card", { exact: true })).toHaveCount(0);
-    await expect(deletedNotice(owner)).toHaveCount(0);
+    // Counted once: a retrying assertion would outwait the notice, which
+    // dismisses itself.
+    expect(await deletedNotice(owner).count()).toBe(0);
 
     await ownerContext.close();
     await memberContext.close();

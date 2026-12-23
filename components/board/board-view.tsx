@@ -27,7 +27,7 @@ import {
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
 import { Column } from "@/components/board/column";
-import { DeleteColumnModal } from "@/components/board/delete-column-modal";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { ActivityFeed } from "@/components/board/activity-feed";
 import { ConnectionBanner } from "@/components/board/connection-banner";
@@ -355,6 +355,10 @@ export function BoardView({
     );
   }
 
+  const pendingDeleteCount = pendingDelete
+    ? (cardsByColumn[pendingDelete.id]?.length ?? 0)
+    : 0;
+
   function confirmDelete() {
     if (!pendingDelete) return;
 
@@ -502,16 +506,32 @@ export function BoardView({
 
       <ConnectionBanner status={realtimeStatus} />
 
-      <DeleteColumnModal
-        column={pendingDelete}
-        cardCount={
-          pendingDelete ? (cardsByColumn[pendingDelete.id]?.length ?? 0) : 0
-        }
-        deleting={isDeleting}
+      <ConfirmDialog
+        open={pendingDelete !== null}
+        title="Delete column?"
+        confirmLabel="Delete column"
+        pendingLabel="Deleting…"
+        pending={isDeleting}
         error={deleteError}
-        onCancel={() => setPendingDelete(null)}
+        onCancel={() => {
+          setPendingDelete(null);
+          setDeleteError(null);
+        }}
         onConfirm={confirmDelete}
-      />
+      >
+        Are you sure you want to delete{" "}
+        <span className="font-medium text-[var(--color-text-primary)]">
+          {pendingDelete?.title}
+        </span>
+        ?
+        {pendingDeleteCount > 0 && (
+          <span className="mt-1 block text-[var(--color-danger)]">
+            This will also delete {pendingDeleteCount} card
+            {pendingDeleteCount !== 1 ? "s" : ""} inside it.
+          </span>
+        )}
+        <span className="mt-1 block">This action cannot be undone.</span>
+      </ConfirmDialog>
 
       {detailCard && (
         <CardDetailModal

@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 
@@ -97,10 +98,7 @@ test("presence avatars show all three users in real time", async ({
 
   // Member 1 joins.
   await signUp(member1, member1Email);
-  await member1.getByLabel("Invite code").fill(code);
-  await member1.getByRole("button", { name: "Join workspace" }).click();
-  await expect(member1.getByText(workspaceName)).toBeVisible();
-  await openBoardsPage(member1, workspaceName);
+  await joinWithCode(member1, code);
   await openBoard(member1, boardTitle);
 
   // Both contexts should now show 2 avatars.
@@ -116,10 +114,7 @@ test("presence avatars show all three users in real time", async ({
 
   // Member 2 joins.
   await signUp(member2, member2Email);
-  await member2.getByLabel("Invite code").fill(code);
-  await member2.getByRole("button", { name: "Join workspace" }).click();
-  await expect(member2.getByText(workspaceName)).toBeVisible();
-  await openBoardsPage(member2, workspaceName);
+  await joinWithCode(member2, code);
   await openBoard(member2, boardTitle);
 
   // All three contexts should show 3 avatars.

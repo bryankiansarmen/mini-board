@@ -42,12 +42,16 @@ test("invite flow: owner generates a code and a second user joins the workspace"
   await pageB.getByLabel("Invite code").fill(inviteCode!);
   await pageB.getByRole("button", { name: "Join workspace" }).click();
 
-  // The join form refreshes the workspace list, which now shows the workspace.
-  await expect(pageB.getByText(workspaceName)).toBeVisible();
-
-  // B can open it; membership is real, not just a visible row.
-  await pageB.getByRole("link", { name: new RegExp(workspaceName) }).click();
+  // Membership is real: B lands on the workspace's own boards page.
   await expect(pageB).toHaveURL(/\/workspaces\/.+\/boards/);
+  await expect(
+    pageB.getByRole("heading", { level: 1, name: workspaceName }),
+  ).toBeVisible();
+
+  await pageB.goBack();
+  await expect(
+    pageB.getByRole("link", { name: new RegExp(workspaceName) }),
+  ).toBeVisible();
 
   await contextA.close();
   await contextB.close();
@@ -61,4 +65,70 @@ test("joining with an unknown code shows a clear error", async ({ page }) => {
   await page.getByRole("button", { name: "Join workspace" }).click();
 
   await expect(page.getByText("Invalid or unknown invite code.")).toBeVisible();
+});
+
+test("joining with a lowercase code lands on the workspace's boards", async ({
+  browser,
+}) => {
+  const contextA = await browser.newContext();
+  const contextB = await browser.newContext();
+  const pageA = await contextA.newPage();
+  const pageB = await contextB.newPage();
+
+  const stamp = Date.now();
+  const workspaceName = `Lowercase WS ${stamp}`;
+
+  await signUp(pageA, `e2e-inv-d-${stamp}@example.com`);
+  await pageA.getByLabel("Workspace name").fill(workspaceName);
+  await pageA.getByRole("button", { name: "Create workspace" }).click();
+  await expect(pageA.getByText(workspaceName)).toBeVisible();
+  await pageA.getByRole("button", { name: `Invite ${workspaceName}` }).click();
+  const code = (await pageA.getByTestId("invite-code").textContent())!;
+
+  await signUp(pageB, `e2e-inv-e-${stamp}@example.com`);
+  await pageB
+    .getByLabel("Invite code")
+    .fill(` ${code.toLowerCase().replace("-", "")} `);
+  await pageB.getByRole("button", { name: "Join workspace" }).click();
+
+  await expect(pageB).toHaveURL(/\/workspaces\/[^/]+\/boards$/);
+  await expect(
+    pageB.getByRole("heading", { level: 1, name: workspaceName }),
+  ).toBeVisible();
+
+  await contextA.close();
+  await contextB.close();
+});
+
+test("a failed invite request shows an error and can be retried", async ({
+  page,
+}) => {
+  const stamp = Date.now();
+  const workspaceName = `Retry WS ${stamp}`;
+  await signUp(page, `e2e-inv-f-${stamp}@example.com`);
+  await page.getByLabel("Workspace name").fill(workspaceName);
+  await page.getByRole("button", { name: "Create workspace" }).click();
+  await expect(page.getByText(workspaceName)).toBeVisible();
+
+  await page.route(
+    "**/api/invites",
+    (route) =>
+      route.fulfill({ status: 500, json: { error: "Invite service is down." } }),
+    { times: 1 },
+  );
+
+  const invite = page.getByRole("button", {
+    name: `Invite ${workspaceName}`,
+  });
+  await invite.click();
+
+  const error = page
+    .getByRole("alert")
+    .filter({ hasText: "Invite service is down." });
+  await expect(error).toBeVisible();
+  await expect(error).toHaveClass(/--color-danger/);
+
+  await invite.click();
+  await expect(page.getByTestId("invite-code")).toHaveText(CODE_PATTERN);
+  await expect(error).toHaveCount(0);
 });

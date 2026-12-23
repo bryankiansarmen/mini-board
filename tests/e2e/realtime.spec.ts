@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -85,16 +86,6 @@ async function generateInvite(
   return code!;
 }
 
-async function joinWithInvite(
-  page: import("@playwright/test").Page,
-  code: string,
-  workspaceName: string,
-) {
-  await page.getByLabel("Invite code").fill(code);
-  await page.getByRole("button", { name: "Join workspace" }).click();
-  await expect(page.getByText(workspaceName)).toBeVisible();
-}
-
 async function waitForMoveResponse(
   page: import("@playwright/test").Page,
 ): Promise<void> {
@@ -177,8 +168,7 @@ async function setupSharedBoard(
   }
 
   await signUp(member, memberEmail);
-  await joinWithInvite(member, code, workspaceName);
-  await openBoardsPage(member, workspaceName);
+  await joinWithCode(member, code);
   await expect(member.getByText(boardTitle)).toBeVisible();
   await openBoard(member, boardTitle);
 

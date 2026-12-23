@@ -1,7 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { createClient } from "@/lib/supabase/server";
+import { getActionContext } from "@/lib/auth/action-context";
+import { NAME_MAX, parseTitle } from "@/lib/shared/title";
 
 export type WorkspaceFormState = {
   error?: string;
@@ -11,21 +12,17 @@ export async function createWorkspace(
   _prevState: WorkspaceFormState,
   formData: FormData,
 ): Promise<WorkspaceFormState> {
-  const name = String(formData.get("name") ?? "").trim();
-
-  if (!name) {
-    return { error: "Workspace name is required." };
+  const parsed = parseTitle(formData.get("name"), "Workspace name", NAME_MAX);
+  if (!parsed.ok) {
+    return { error: parsed.error };
   }
+  const { title: name } = parsed;
 
-  const supabase = await createClient();
-  const {
-    data: { user },
-    error: userError,
-  } = await supabase.auth.getUser();
-
-  if (userError || !user) {
-    return { error: "You must be signed in to create a workspace." };
+  const context = await getActionContext("create a workspace");
+  if (!context.ok) {
+    return { error: context.error };
   }
+  const { supabase, user } = context;
 
   const { data: workspace, error: workspaceError } = await supabase
     .from("workspaces")

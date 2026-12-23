@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useRouter } from "next/navigation";
+import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { MemberListItem } from "@/types";
 
 export type { MemberListItem };
@@ -20,11 +21,15 @@ export function MemberList({
   const router = useRouter();
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [memberToRemove, setMemberToRemove] = useState<MemberListItem | null>(
+    null,
+  );
+  const [removeError, setRemoveError] = useState<string | null>(null);
 
   async function remove(userId: string) {
     if (pendingId) return;
     setPendingId(userId);
-    setError(null);
+    setRemoveError(null);
     try {
       const res = await fetch(`/api/members/${userId}`, {
         method: "DELETE",
@@ -33,12 +38,13 @@ export function MemberList({
       });
       const body = await res.json();
       if (!res.ok) {
-        setError(body?.error ?? "Failed to remove the member.");
+        setRemoveError(body?.error ?? "Failed to remove the member.");
         return;
       }
+      setMemberToRemove(null);
       router.refresh();
     } catch {
-      setError("Network error. Please try again.");
+      setRemoveError("Network error. Please try again.");
     } finally {
       setPendingId(null);
     }
@@ -112,8 +118,11 @@ export function MemberList({
                 {!owner && (
                   <button
                     type="button"
-                    disabled={busy}
-                    onClick={() => remove(member.user_id)}
+                    disabled={pendingId !== null}
+                    onClick={() => {
+                      setRemoveError(null);
+                      setMemberToRemove(member);
+                    }}
                     className="rounded-md border border-[var(--color-danger-muted)] px-2.5 py-1 text-xs font-medium text-[var(--color-danger)] transition-colors hover:border-[var(--color-danger)] hover:text-[var(--color-danger)] disabled:cursor-not-allowed disabled:opacity-60"
                   >
                     {busy ? "…" : "Remove"}
@@ -130,6 +139,24 @@ export function MemberList({
           {error}
         </p>
       )}
+
+      <ConfirmDialog
+        open={memberToRemove !== null}
+        title="Remove member?"
+        confirmLabel="Remove member"
+        pendingLabel="Removing…"
+        pending={
+          memberToRemove !== null && pendingId === memberToRemove.user_id
+        }
+        error={removeError}
+        onCancel={() => setMemberToRemove(null)}
+        onConfirm={() => {
+          if (memberToRemove) void remove(memberToRemove.user_id);
+        }}
+      >
+        {memberToRemove?.email ?? "Unknown user"} will lose access to every board
+        in this workspace.
+      </ConfirmDialog>
     </div>
   );
 }

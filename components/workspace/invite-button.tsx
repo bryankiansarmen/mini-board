@@ -54,10 +54,6 @@ export function InviteButton({
     }
   }
 
-  if (error) {
-    return <p role="alert">{error}</p>;
-  }
-
   if (invite) {
     return (
       <span className="flex items-center gap-2 text-sm">
@@ -82,14 +78,21 @@ export function InviteButton({
   }
 
   return (
-    <button
-      type="button"
-      aria-label={`Invite ${workspaceName}`}
-      onClick={generate}
-      disabled={loading}
-      className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
-    >
-      {loading ? "Generating…" : "Invite"}
-    </button>
+    <span className="flex flex-col items-end gap-1">
+      <button
+        type="button"
+        aria-label={`Invite ${workspaceName}`}
+        onClick={generate}
+        disabled={loading}
+        className="rounded-md border border-[var(--color-border)] px-3 py-1.5 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-accent)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-1 disabled:cursor-not-allowed disabled:opacity-60"
+      >
+        {loading ? "Generating…" : "Invite"}
+      </button>
+      {error && (
+        <span role="alert" className="text-xs text-[var(--color-danger)]">
+          {error}
+        </span>
+      )}
+    </span>
   );
 }

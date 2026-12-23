@@ -33,12 +33,15 @@ export function JoinWorkspaceForm() {
         } else {
           setError(body?.error ?? "Failed to join the workspace.");
         }
+        setPending(false);
         return;
       }
+      // Drops the cached workspace list, so that going back shows the new one.
       router.refresh();
+      // Stays pending so the code cannot be submitted again while navigating.
+      router.push(`/workspaces/${body.workspaceId}/boards`);
     } catch {
       setError("Network error. Please try again.");
-    } finally {
       setPending(false);
     }
   }
