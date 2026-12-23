@@ -147,7 +147,7 @@ export async function updateCard(
 export async function updateCardDetails(
   cardId: string,
   updates: CardDetailUpdates,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; updatedAt?: string }> {
   const supabase = await createClient();
   const {
     data: { user },
@@ -164,7 +164,7 @@ export async function updateCardDetails(
   }
 
   revalidatePath(`/boards/${result.boardId}`);
-  return {};
+  return { updatedAt: result.updatedAt };
 }
 
 export async function moveCard(

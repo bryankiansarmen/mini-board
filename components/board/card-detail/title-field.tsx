@@ -9,6 +9,7 @@ import { SaveIndicator } from "@/components/board/card-detail/save-indicator";
 export function TitleField({ card }: { card: CardRow }) {
   const { draft, setDraft, save, cancel, pending, error } = useCardField({
     cardId: card.id,
+    version: card.updated_at,
     saved: card.title,
     toUpdate: (title) => ({ title: title.trim() }),
     validate: (title) => (title.trim() ? null : "Card title is required."),

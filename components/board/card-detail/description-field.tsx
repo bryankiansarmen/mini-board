@@ -10,6 +10,7 @@ export function DescriptionField({ card }: { card: CardRow }) {
   const inputRef = useRef<HTMLTextAreaElement>(null);
   const { draft, setDraft, save, cancel, pending, error } = useCardField({
     cardId: card.id,
+    version: card.updated_at,
     saved: card.description ?? "",
     toUpdate: (description) => ({ description: description.trim() || null }),
     isEqual: (a, b) => a.trim() === b.trim(),

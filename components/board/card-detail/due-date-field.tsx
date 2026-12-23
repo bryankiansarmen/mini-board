@@ -11,6 +11,7 @@ export function DueDateField({ card }: { card: CardRow }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const { draft, setDraft, save, cancel, pending, error } = useCardField({
     cardId: card.id,
+    version: card.updated_at,
     saved: card.due_date ?? "",
     toUpdate: (date) => ({ due_date: date || null }),
   });

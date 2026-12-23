@@ -16,6 +16,7 @@ export function AssigneeField({
   const [editing, setEditing] = useState(false);
   const { draft, save, cancel, pending, error } = useCardField({
     cardId: card.id,
+    version: card.updated_at,
     saved: card.assignee_id ?? "",
     toUpdate: (assigneeId) => ({ assignee_id: assigneeId || null }),
   });

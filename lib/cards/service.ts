@@ -13,7 +13,7 @@ export type CardDetailUpdates = {
 };
 
 export type UpdateCardDetailsResult =
-  | { ok: true; boardId: string }
+  | { ok: true; boardId: string; updatedAt: string }
   | { ok: false; error: string };
 
 const MAX_LABELS = 20;
@@ -84,9 +84,8 @@ export async function updateCardDetails(
     return { ok: false, error: "Board not found." };
   }
 
-  const payload: Record<string, unknown> = {
-    updated_at: new Date().toISOString(),
-  };
+  const updatedAt = new Date().toISOString();
+  const payload: Record<string, unknown> = { updated_at: updatedAt };
 
   if (updates.title !== undefined) {
     const title = updates.title.trim();
@@ -152,5 +151,5 @@ export async function updateCardDetails(
     };
   }
 
-  return { ok: true, boardId: column.board_id };
+  return { ok: true, boardId: column.board_id, updatedAt };
 }

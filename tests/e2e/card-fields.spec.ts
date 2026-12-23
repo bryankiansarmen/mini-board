@@ -1,4 +1,10 @@
-import { expect, test, type Browser, type Page } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Browser,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import {
   addCard,
   createBoard,
@@ -12,6 +18,48 @@ async function openCard(page: Page, title: string) {
   const dialog = page.getByRole("dialog", { name: "Card details" });
   await expect(dialog).toBeVisible();
   return dialog;
+}
+
+// Holds the next Server Action until released. "send" delays the request,
+// "respond" lets the server apply it and delays the answer, and "fail" drops it.
+async function holdNextAction(page: Page, mode: "send" | "respond" | "fail") {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let taken = false;
+  let markApplied = () => {};
+  const applied = new Promise<void>((resolve) => (markApplied = resolve));
+  await page.route(/\/boards\/.+/, async (route) => {
+    const request = route.request();
+    if (taken || !request.headers()["next-action"]) {
+      await route.fallback();
+      return;
+    }
+    taken = true;
+    const response = mode === "respond" ? await route.fetch() : null;
+    markApplied();
+    await gate;
+    if (response) await route.fulfill({ response });
+    else if (mode === "send") await route.fallback();
+    else await route.abort();
+  });
+  return { release, applied };
+}
+
+async function addLabel(dialog: Locator, label: string) {
+  await dialog.getByRole("button", { name: "+ Label" }).click();
+  await dialog.getByLabel("Add label").fill(label);
+  await dialog.getByLabel("Add label").press("Enter");
+}
+
+// Reopens the card after a reload and checks every label is stored.
+async function expectStoredLabels(page: Page, labels: string[]) {
+  await page.reload();
+  const dialog = await openCard(page, "Original");
+  for (const label of labels) {
+    await expect(
+      dialog.getByRole("button", { name: `Remove label ${label}` }),
+    ).toBeVisible();
+  }
 }
 
 async function soloCard(browser: Browser) {
@@ -238,4 +286,114 @@ test("keeps both label edits", async ({ browser }) => {
   }
   await ownerContext.close();
   await memberContext.close();
+});
+
+test("Escape while a label is saving keeps that label", async ({ browser }) => {
+  const { context, page, dialog } = await soloCard(browser);
+  const action = await holdNextAction(page, "send");
+
+  await addLabel(dialog, "first");
+  await action.applied;
+  await dialog.getByRole("button", { name: "+ Label" }).click();
+  await dialog.getByLabel("Add label").press("Escape");
+  await addLabel(dialog, "second");
+  action.release();
+  await expect(dialog.getByText("Saving…")).toHaveCount(0);
+
+  await expectStoredLabels(page, ["first", "second"]);
+  await context.close();
+});
+
+test("Escape in the label input does not hide a failed save", async ({
+  browser,
+}) => {
+  const { context, page, dialog } = await soloCard(browser);
+  const action = await holdNextAction(page, "fail");
+
+  await addLabel(dialog, "first");
+  await dialog.getByRole("button", { name: "+ Label" }).click();
+  await dialog.getByLabel("Add label").press("Escape");
+  action.release();
+
+  await expect(
+    dialog.getByText("Couldn't save. Check your connection and try again."),
+  ).toBeVisible();
+  await expect(dialog.getByLabel("Add label")).toHaveValue("first");
+  await context.close();
+});
+
+test("a teammate's label survives a second label added during a save", async ({
+  browser,
+}) => {
+  const { owner, member, memberDialog, ownerContext, memberContext } =
+    await sharedCard(browser);
+  const action = await holdNextAction(member, "respond");
+
+  await addLabel(memberDialog, "first");
+  await action.applied;
+
+  const ownerDialog = await openCard(owner, "Original");
+  await expect(
+    ownerDialog.getByRole("button", { name: "Remove label first" }),
+  ).toBeVisible();
+  await addLabel(ownerDialog, "theirs");
+  await expect(
+    memberDialog.getByRole("button", { name: "Remove label theirs" }),
+  ).toBeVisible({ timeout: 15_000 });
+
+  await addLabel(memberDialog, "second");
+  action.release();
+  await expect(memberDialog.getByText("Saving…")).toHaveCount(0);
+
+  await expectStoredLabels(member, ["first", "theirs", "second"]);
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("a field changed and changed back still follows later changes", async ({
+  browser,
+}) => {
+  const { owner, member, memberDialog, ownerContext, memberContext } =
+    await sharedCard(browser);
+  const action = await holdNextAction(member, "respond");
+  const title = memberDialog.getByLabel("Card title");
+
+  await title.fill("Second");
+  await title.press("Enter");
+  await action.applied;
+  await title.fill("Original");
+  await title.press("Enter");
+  action.release();
+  await expect(memberDialog.getByText("Saving…")).toHaveCount(0);
+  await expect(title).toHaveValue("Original");
+
+  const ownerDialog = await openCard(owner, "Original");
+  await ownerDialog.getByLabel("Card title").fill("Second");
+  await ownerDialog.getByLabel("Card title").press("Enter");
+
+  await expect(title).toHaveValue("Second", { timeout: 15_000 });
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("a label the server does not store is not left on screen", async ({
+  browser,
+}) => {
+  const { context, dialog } = await soloCard(browser);
+  const stored = Array.from({ length: 20 }, (_, index) => `l${index + 1}`);
+
+  for (const label of stored) await addLabel(dialog, label);
+  await expect(dialog.getByText("Saving…")).toHaveCount(0, {
+    timeout: 30_000,
+  });
+  await addLabel(dialog, "extra");
+  await expect(dialog.getByText("Saving…")).toHaveCount(0);
+
+  await expect(
+    dialog.getByRole("button", { name: "Remove label l20" }),
+  ).toBeVisible();
+  await expect(
+    dialog.getByRole("button", { name: "Remove label extra" }),
+  ).toHaveCount(0);
+  await context.close();
 });
