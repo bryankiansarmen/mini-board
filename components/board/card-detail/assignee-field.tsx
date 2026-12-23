@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { updateCardDetails } from "@/lib/cards/actions";
+import { useState } from "react";
+import { useCardField } from "@/lib/cards/useCardField";
 import type { CardRow, MemberListItem } from "@/types";
 import { AssigneeAvatar } from "@/components/board/card-meta";
 import { SaveIndicator } from "@/components/board/card-detail/save-indicator";
@@ -14,34 +13,17 @@ export function AssigneeField({
   card: CardRow;
   members: MemberListItem[];
 }) {
-  const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(card.assignee_id ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const { draft, save, cancel, pending, error } = useCardField({
+    cardId: card.id,
+    saved: card.assignee_id ?? "",
+    toUpdate: (assigneeId) => ({ assignee_id: assigneeId || null }),
+  });
 
-  const assignee = members.find(
-    (member) => member.user_id === card.assignee_id,
-  );
+  const assignee = members.find((member) => member.user_id === draft);
 
-  function save(next: string) {
-    if (next === (card.assignee_id ?? "")) {
-      setEditing(false);
-      setError(null);
-      return;
-    }
-    startTransition(async () => {
-      const result = await updateCardDetails(card.id, {
-        assignee_id: next || null,
-      });
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      setEditing(false);
-      setError(null);
-      router.refresh();
-    });
+  async function saveAndClose(next?: string) {
+    if (await save(next)) setEditing(false);
   }
 
   return (
@@ -49,17 +31,19 @@ export function AssigneeField({
       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">
         Assignee
       </p>
-      {editing ? (
+      {editing || error ? (
         <select
-          autoFocus
-          value={value}
+          autoFocus={editing}
+          value={draft}
           aria-label="Assignee"
-          onChange={(event) => {
-            setValue(event.target.value);
-            save(event.target.value);
-          }}
-          onBlur={() => {
-            if (!pending) setEditing(false);
+          onChange={(event) => void saveAndClose(event.target.value)}
+          onBlur={() => void saveAndClose()}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault();
+              cancel();
+              setEditing(false);
+            }
           }}
           className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-2.5 py-1.5 text-sm text-[var(--color-text-primary)] focus:border-[var(--color-accent)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
         >

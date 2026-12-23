@@ -1,8 +1,7 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { updateCardDetails } from "@/lib/cards/actions";
+import { useRef, useState } from "react";
+import { useCardField } from "@/lib/cards/useCardField";
 import type { CardRow } from "@/types";
 import { SaveIndicator } from "@/components/board/card-detail/save-indicator";
 
@@ -13,48 +12,42 @@ export function LabelsField({
   card: CardRow;
   suggestions: string[];
 }) {
-  const router = useRouter();
-  const [labels, setLabels] = useState(card.labels);
   const [input, setInput] = useState("");
   const [adding, setAdding] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const [focusInput, setFocusInput] = useState(true);
+  // Set by Escape so that the blur it triggers adds nothing.
+  const discardRef = useRef(false);
+  const { draft, save, cancel, pending, error } = useCardField({
+    cardId: card.id,
+    saved: card.labels,
+    toUpdate: (labels) => ({ labels }),
+    isEqual: (a, b) =>
+      a.length === b.length && a.every((label, index) => label === b[index]),
+  });
 
-  function save(next: string[]) {
-    if (
-      next.length === card.labels.length &&
-      next.every((label, index) => label === card.labels[index])
-    ) {
-      return;
-    }
-    startTransition(async () => {
-      const result = await updateCardDetails(card.id, { labels: next });
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      setError(null);
-      router.refresh();
-    });
-  }
+  // Each change builds on the newest list. After a failure that is the saved
+  // one, so a rejected list is never written over a teammate's labels later.
+  const labels = error ? card.labels : draft;
 
-  function addLabel() {
+  async function addLabel() {
+    const discarded = discardRef.current;
+    discardRef.current = false;
     const trimmed = input.trim();
     setInput("");
     setAdding(false);
-    if (!trimmed) return;
+    if (discarded || !trimmed) return;
     if (labels.some((label) => label.toLowerCase() === trimmed.toLowerCase())) {
       return;
     }
-    const next = [...labels, trimmed];
-    setLabels(next);
-    save(next);
+    if (await save([...labels, trimmed])) return;
+    // Hand the text back for another try without taking focus.
+    setInput((current) => current || trimmed);
+    setFocusInput(false);
+    setAdding(true);
   }
 
   function removeLabel(label: string) {
-    const next = labels.filter((existing) => existing !== label);
-    setLabels(next);
-    save(next);
+    void save(labels.filter((existing) => existing !== label));
   }
 
   return (
@@ -97,7 +90,7 @@ export function LabelsField({
         {adding ? (
           <span className="inline-flex items-center gap-1">
             <input
-              autoFocus
+              autoFocus={focusInput}
               value={input}
               list={`label-suggestions-${card.id}`}
               aria-label="Add label"
@@ -107,13 +100,15 @@ export function LabelsField({
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
                   event.preventDefault();
-                  addLabel();
+                  event.currentTarget.blur();
                 } else if (event.key === "Escape") {
-                  setInput("");
-                  setAdding(false);
+                  event.preventDefault();
+                  discardRef.current = true;
+                  cancel();
+                  event.currentTarget.blur();
                 }
               }}
-              onBlur={addLabel}
+              onBlur={() => void addLabel()}
               className="w-32 rounded-md border border-[var(--color-accent)] bg-[var(--color-surface)] px-2 py-0.5 text-xs text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
             />
             <datalist id={`label-suggestions-${card.id}`}>
@@ -125,7 +120,10 @@ export function LabelsField({
         ) : (
           <button
             type="button"
-            onClick={() => setAdding(true)}
+            onClick={() => {
+              setFocusInput(true);
+              setAdding(true);
+            }}
             className="rounded border border-dashed border-[var(--color-border)] px-2 py-0.5 text-xs text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
           >
             + Label

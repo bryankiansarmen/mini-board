@@ -19,7 +19,7 @@ import { CommentsField } from "@/components/board/card-detail/comments-field";
 // Card detail modal: each field saves independently with its own inline
 // indicator, so an edit never blocks the rest of the modal. Rendered only
 // while a card is open (conditional mount), so field state resets on every
-// open and always reflects fresh server props.
+// open. Untouched fields follow the card as it changes.
 export function CardDetailModal({
   card,
   members,
@@ -39,7 +39,8 @@ export function CardDetailModal({
 }) {
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
-      if (event.key === "Escape") {
+      // A field that used the key for itself has already claimed it.
+      if (event.key === "Escape" && !event.defaultPrevented) {
         onClose();
       }
     }
@@ -51,6 +52,8 @@ export function CardDetailModal({
     <FocusTrap
       focusTrapOptions={{
         allowOutsideClick: true,
+        // Escape is handled above; the trap would release focus on its own.
+        escapeDeactivates: false,
         returnFocusOnDeactivate: true,
         initialFocus: "#card-detail-close-button",
       }}

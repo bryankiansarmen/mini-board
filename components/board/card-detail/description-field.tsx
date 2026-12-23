@@ -1,64 +1,50 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
-import { updateCardDetails } from "@/lib/cards/actions";
+import { useRef, useState } from "react";
+import { useCardField } from "@/lib/cards/useCardField";
 import type { CardRow } from "@/types";
 import { SaveIndicator } from "@/components/board/card-detail/save-indicator";
 
 export function DescriptionField({ card }: { card: CardRow }) {
-  const router = useRouter();
   const [editing, setEditing] = useState(false);
-  const [value, setValue] = useState(card.description ?? "");
-  const [error, setError] = useState<string | null>(null);
-  const [pending, startTransition] = useTransition();
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  const { draft, setDraft, save, cancel, pending, error } = useCardField({
+    cardId: card.id,
+    saved: card.description ?? "",
+    toUpdate: (description) => ({ description: description.trim() || null }),
+    isEqual: (a, b) => a.trim() === b.trim(),
+  });
 
-  function startEditing() {
-    setValue(card.description ?? "");
-    setError(null);
-    setEditing(true);
-  }
-
-  function save() {
-    const next = value.trim() || null;
-    if (next === card.description) {
+  // The user can be back in the box by the time a save finishes.
+  async function saveAndClose() {
+    if ((await save()) && inputRef.current !== document.activeElement) {
       setEditing(false);
-      setError(null);
-      return;
     }
-    startTransition(async () => {
-      const result = await updateCardDetails(card.id, { description: next });
-      if (result.error) {
-        setError(result.error);
-        return;
-      }
-      setEditing(false);
-      setError(null);
-      router.refresh();
-    });
   }
 
-  if (editing) {
+  if (editing || error) {
     return (
       <div>
         <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">
           Description
         </p>
         <textarea
-          autoFocus
-          value={value}
-          rows={Math.min(10, Math.max(3, Math.ceil(value.length / 80)))}
+          ref={inputRef}
+          autoFocus={editing}
+          value={draft}
+          rows={Math.min(10, Math.max(3, Math.ceil(draft.length / 80)))}
           aria-label="Card description"
           placeholder="Add a description…"
-          onChange={(event) => setValue(event.target.value)}
+          onChange={(event) => setDraft(event.target.value)}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
-              setValue(card.description ?? "");
-              setError(null);
+              event.preventDefault();
+              cancel();
+              setEditing(false);
               event.currentTarget.blur();
             }
           }}
-          onBlur={save}
+          onBlur={() => void saveAndClose()}
           className="w-full resize-y rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus:border-[var(--color-accent)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
         />
         <div className="mt-1">
@@ -73,18 +59,18 @@ export function DescriptionField({ card }: { card: CardRow }) {
       <p className="mb-1 text-xs font-semibold uppercase tracking-wide text-[var(--color-text-secondary)]">
         Description
       </p>
-      {card.description ? (
+      {draft ? (
         <button
           type="button"
-          onClick={startEditing}
+          onClick={() => setEditing(true)}
           className="block w-full whitespace-pre-wrap rounded-md border border-transparent px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-border)] hover:bg-[var(--color-surface-raised)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
         >
-          {card.description}
+          {draft}
         </button>
       ) : (
         <button
           type="button"
-          onClick={startEditing}
+          onClick={() => setEditing(true)}
           className="block w-full rounded-md border border-dashed border-[var(--color-border)] px-3 py-2 text-left text-sm text-[var(--color-text-secondary)] transition-colors hover:border-[var(--color-accent)] hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
         >
           Add a description…
