@@ -117,7 +117,7 @@ export function ActivityFeed({
                   {actorEmail[0]?.toUpperCase() ?? "?"}
                 </span>
                 <div className="min-w-0 flex-1">
-                  <p className="leading-relaxed">
+                  <p className="break-words leading-relaxed">
                     {formatActivityMessage(activity, actorEmail)}
                   </p>
                   <time

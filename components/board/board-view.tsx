@@ -496,7 +496,8 @@ export function BoardView({
       {toast && (
         <div
           role="alert"
-          className="fixed bottom-4 right-4 z-50 max-w-sm rounded-lg border border-[var(--color-danger)] bg-[var(--color-surface)] px-4 py-3 text-sm text-[var(--color-danger)] shadow-xl"
+          // Above the notice that a refresh failed, until there is room beside it.
+          className="fixed bottom-20 right-4 z-50 xl:bottom-4 max-w-sm rounded-lg border border-[var(--color-danger)] bg-[var(--color-surface)] px-4 py-3 text-sm text-[var(--color-danger)] shadow-xl"
         >
           {toast.message}
         </div>

@@ -74,6 +74,8 @@ async function expectTheme(page: Page, theme: (typeof themes)[number]) {
     "background-color",
     theme.background,
   );
+  // Scrollbars and the date picker's icon are drawn by the browser.
+  await expect(page.locator("html")).toHaveCSS("color-scheme", theme.scheme);
 }
 
 async function seriousViolations(page: Page) {

@@ -579,6 +579,9 @@ test("the page behind an open card does not scroll or shift", async () => {
     await page.waitForTimeout(300);
     expect(await scrollY(page)).toBe(0);
     expect(await boardWidth()).toBe(width);
+    // The overlay also covers the strip that the scrollbar left.
+    const overlay = (await dialog.locator("xpath=..").boundingBox())!;
+    expect(overlay.width).toBe(1280);
   }
 
   async function expectUnlocked() {

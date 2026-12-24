@@ -1,5 +1,11 @@
 import AxeBuilder from "@axe-core/playwright";
-import { devices, expect, test, type Page } from "@playwright/test";
+import {
+  devices,
+  expect,
+  test,
+  type Locator,
+  type Page,
+} from "@playwright/test";
 import {
   cardTitles,
   column,
@@ -172,6 +178,67 @@ test("a long board title leaves the header controls on a narrow screen", async (
     await expect(control).toBeInViewport({ ratio: 1 });
   }
   expect(await pageOverflow(page)).toEqual({ x: 0, y: 0 });
+});
+
+test("long words stay inside the page and its panels on a narrow screen", async ({
+  page,
+}) => {
+  const word = "Donaudampfschifffahrtselektrizitaetenhauptbetriebswerk";
+  const overflow = (locator: Locator) =>
+    locator.evaluate((el) => el.scrollWidth - el.clientWidth);
+  const email = `e2e-a-rather-long-address-for-one-line-${Date.now()}@example.com`;
+  await signUp(page, email);
+  const { workspaceName } = await createBoard(page, {
+    columns: ["To Do"],
+    cards: { "To Do": [word] },
+  });
+  await page.setViewportSize({ width: 375, height: 667 });
+
+  await page.getByRole("button", { name: `Delete ${word}` }).click();
+  const confirm = page.getByRole("dialog", { name: "Delete card?" });
+  await expect(confirm).toBeVisible();
+  expect.soft(await overflow(confirm), "delete dialog").toBe(0);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("button", { name: "Activity", exact: true }).click();
+  const feed = page.getByRole("log", { name: "Activity feed" });
+  await expect(feed.getByText(word)).toBeVisible();
+  expect.soft(await overflow(feed), "activity feed").toBe(0);
+  await page.getByRole("button", { name: "Close activity feed" }).click();
+
+  await page.getByText(word, { exact: true }).click();
+  const dialog = page.getByRole("dialog", { name: "Card details" });
+  await dialog.getByRole("button", { name: "Add a description" }).click();
+  await dialog.getByRole("textbox", { name: "Card description" }).fill(word);
+  await dialog.getByRole("textbox", { name: "Card description" }).blur();
+  await expect(dialog.getByRole("button", { name: word })).toBeVisible();
+  await dialog.getByRole("button", { name: "Assign", exact: true }).click();
+  await dialog.getByRole("combobox", { name: "Assignee" }).selectOption(email);
+  const assignee = dialog.getByRole("button", { name: email });
+  await expect(assignee).toBeVisible();
+  const avatar = await assignee.getByLabel(email).boundingBox();
+  expect.soft(avatar!.width, "avatar is round").toBeCloseTo(avatar!.height, 0);
+  await dialog.getByLabel("Checklist item", { exact: true }).fill(word);
+  await dialog.getByLabel("Checklist item", { exact: true }).press("Enter");
+  await expect(dialog.getByRole("checkbox", { name: word })).toBeVisible();
+  expect
+    .soft(
+      await overflow(dialog.getByRole("region", { name: "Card contents" })),
+      "open card",
+    )
+    .toBe(0);
+  await page.keyboard.press("Escape");
+
+  await page.getByRole("link", { name: workspaceName }).click();
+  await page.getByLabel("Board title").fill(word);
+  await page.getByRole("button", { name: "Create board" }).click();
+  await expect(page.getByText(word, { exact: true })).toBeVisible();
+  expect.soft((await pageOverflow(page)).x, "boards page").toBe(0);
+
+  await page.getByRole("link", { name: "Workspaces" }).click();
+  await page.getByRole("button", { name: `Invite ${workspaceName}` }).click();
+  await expect(page.getByTestId("invite-code")).toBeVisible();
+  expect.soft((await pageOverflow(page)).x, "workspaces page").toBe(0);
 });
 
 test("adding cards with Enter keeps the input ready and adds each once", async ({

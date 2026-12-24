@@ -30,10 +30,9 @@ export function AppHeader({
                       /
                     </span>
                   )}
-                  {/* Inset, so that truncation does not clip the outline. */}
                   <Link
                     href={crumb.href}
-                    className="truncate transition-colors hover:text-[var(--color-accent)] focus-visible:-outline-offset-2"
+                    className="truncate transition-colors hover:text-[var(--color-accent)]"
                   >
                     {crumb.label}
                   </Link>

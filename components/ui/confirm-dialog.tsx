@@ -78,7 +78,7 @@ export function ConfirmDialog({
           >
             {title}
           </h2>
-          <div className="mt-2 text-sm text-[var(--color-text-secondary)]">
+          <div className="mt-2 break-words text-sm text-[var(--color-text-secondary)]">
             {children}
           </div>
 

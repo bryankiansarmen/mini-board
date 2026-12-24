@@ -83,13 +83,13 @@ export default async function WorkspacesPage() {
           <ul className="space-y-2">
             {workspaces.map((workspace: WorkspaceRow) => (
               <li key={workspace.id}>
-                <div className="flex items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
+                <div className="flex flex-wrap items-center gap-3 rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-4 py-3">
                   <Link
                     href={`/workspaces/${workspace.id}/boards`}
-                    className="flex-1 text-sm text-[var(--color-text-primary)] transition-colors hover:text-[var(--color-accent)]"
+                    className="min-w-0 flex-1 basis-24 break-words text-sm text-[var(--color-text-primary)] transition-colors hover:text-[var(--color-accent)]"
                   >
                     <span className="font-medium">{workspace.name}</span>
-                    <span className="ml-2 text-xs text-[var(--color-text-secondary)]">
+                    <span className="ml-2 inline-block text-xs text-[var(--color-text-secondary)]">
                       {workspace.owner_id === user.id ? "Owner" : "Member"}
                     </span>
                   </Link>

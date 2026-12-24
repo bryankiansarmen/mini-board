@@ -4,6 +4,7 @@ import {
   addCard,
   column,
   controlRealtime,
+  failServerActions,
   setupSharedBoard,
 } from "./helpers";
 import { miniBoardDatabase } from "./database-guard";
@@ -142,7 +143,7 @@ test("keeps the board when the render after a save fails", async ({
 }) => {
   const { member, ownerContext, memberContext, email, boardId } = await setup(
     browser,
-    ["To Do"],
+    ["To Do", "Done"],
   );
 
   const notice = member.getByRole("status").filter({ hasText: NOTICE });
@@ -161,6 +162,24 @@ test("keeps the board when the render after a save fails", async ({
     await expect(member.getByText(LOAD_ERROR)).toHaveCount(0);
   } finally {
     restore();
+  }
+
+  // The notice stays until a retry, so a toast has to find room beside it.
+  await failServerActions(member, { times: 1 });
+  await member.setViewportSize({ width: 375, height: 667 });
+  await member.getByRole("button", { name: "Actions for Beta" }).click();
+  await member.getByRole("menuitem", { name: "Move to Done" }).click();
+  const toast = member
+    .getByRole("alert")
+    .filter({ hasText: "Couldn't move card" });
+  await expect(toast).toBeVisible();
+  for (const width of [375, 768, 1280]) {
+    await member.setViewportSize({ width, height: 667 });
+    const a = (await toast.boundingBox())!;
+    const b = (await notice.boundingBox())!;
+    const apart =
+      a.y + a.height <= b.y || b.x + b.width <= a.x || a.x + a.width <= b.x;
+    expect(apart, `toast and notice at ${width}px`).toBe(true);
   }
 
   await notice.getByRole("button", { name: "Retry" }).click();

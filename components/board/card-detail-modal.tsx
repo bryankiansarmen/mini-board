@@ -31,15 +31,14 @@ export function CardDetailModal({
   // The page behind the dialog stays where it is.
   useEffect(() => {
     const root = document.documentElement;
-    const { overflow, scrollbarGutter } = root.style;
+    const { overflow, paddingRight } = root.style;
     // Keeps the room of a scrollbar that is about to go, so nothing shifts.
-    if (window.innerWidth > root.clientWidth) {
-      root.style.scrollbarGutter = "stable";
-    }
+    // Padding, unlike a scrollbar gutter, is covered by the overlay.
+    root.style.paddingRight = `${window.innerWidth - root.clientWidth}px`;
     root.style.overflow = "hidden";
     return () => {
       root.style.overflow = overflow;
-      root.style.scrollbarGutter = scrollbarGutter;
+      root.style.paddingRight = paddingRight;
     };
   }, []);
 
@@ -87,7 +86,7 @@ export function CardDetailModal({
               type="button"
               aria-label="Close"
               onClick={onClose}
-              className="shrink-0 rounded-md p-2 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-1"
+              className="shrink-0 rounded-md p-2 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text-primary)]"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -117,10 +116,12 @@ export function CardDetailModal({
             role="region"
             aria-label="Card contents"
             tabIndex={0}
-            className="min-h-0 space-y-5 overflow-y-auto overscroll-contain rounded-b-lg p-4 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:-outline-offset-2 sm:px-6 sm:pb-6"
+            className="min-h-0 space-y-5 overflow-y-auto overscroll-contain break-words rounded-b-lg p-4 sm:px-6 sm:pb-6"
           >
             <DescriptionField card={card} />
-            <div className="grid gap-5 sm:grid-cols-2">
+            {/* Lets a long assignee address truncate instead of widening the
+                column. */}
+            <div className="grid gap-5 *:min-w-0 sm:grid-cols-2 [&_button]:max-w-full">
               <DueDateField card={card} />
               <AssigneeField card={card} members={members} />
             </div>

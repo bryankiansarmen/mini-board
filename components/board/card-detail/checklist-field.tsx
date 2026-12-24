@@ -191,7 +191,7 @@ export function ChecklistField({ cardId }: { cardId: string }) {
               className="mt-0.5 h-4 w-4 shrink-0 rounded border-[var(--color-border)] text-[var(--color-success)] focus:ring-[var(--color-success)] disabled:opacity-50"
             />
             <span
-              className={`flex-1 break-words text-sm ${
+              className={`min-w-0 flex-1 break-words text-sm ${
                 isComplete(item)
                   ? "text-[var(--color-text-secondary)] line-through"
                   : "text-[var(--color-text-primary)]"

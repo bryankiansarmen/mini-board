@@ -21,6 +21,9 @@
 /* -------------------------------------------------------------------------- */
 
 :root {
+  /* For what the browser draws itself, such as scrollbars and date pickers */
+  color-scheme: light;
+
   /* Color palette */
   --color-bg: #fafafa;
   --color-surface: #ffffff;
@@ -88,6 +91,8 @@
 
 /* Dark theme */
 [data-theme="dark"] {
+  color-scheme: dark;
+
   --color-bg: #121212;
   --color-surface: #1e1e1e;
   --color-surface-raised: #262626;
@@ -116,6 +121,8 @@
 /* System-preference fallback when no explicit theme is stored */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme]) {
+    color-scheme: dark;
+
     --color-bg: #121212;
     --color-surface: #1e1e1e;
     --color-surface-raised: #262626;
