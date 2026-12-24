@@ -2,8 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
-import { LogoutButton } from "@/components/auth/logout-button";
-import { logout } from "@/lib/auth/actions";
+import { AppHeader } from "@/components/app-header";
 import { CreateWorkspaceForm } from "@/components/workspace/create-workspace-form";
 import { JoinWorkspaceForm } from "@/components/workspace/join-workspace-form";
 import { InviteButton } from "@/components/workspace/invite-button";
@@ -50,21 +49,13 @@ export default async function WorkspacesPage() {
 
   return (
     <main className="flex min-h-full flex-1 flex-col">
-      <header className="flex items-center justify-between border-b border-[var(--color-border)] px-6 py-4">
-        <div>
-          <h1 className="text-lg font-semibold text-[var(--color-text-primary)]">
-            Workspaces
-          </h1>
-          <p className="text-sm text-[var(--color-text-secondary)]">
-            Signed in as {user.email}
-          </p>
-        </div>
-        <form action={logout}>
-          <LogoutButton />
-        </form>
-      </header>
+      <AppHeader title="Workspaces" crumbs={[]} />
 
       <section className="mx-auto w-full max-w-2xl flex-1 px-6 py-8">
+        <p className="mb-4 break-words text-sm text-[var(--color-text-secondary)]">
+          Signed in as {user.email}
+        </p>
+
         <div className="grid gap-6 sm:grid-cols-2">
           <div className="rounded-lg border border-[var(--color-border)] p-5">
             <h2 className="mb-3 text-base font-semibold text-[var(--color-text-primary)]">

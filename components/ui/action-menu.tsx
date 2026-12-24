@@ -192,7 +192,12 @@ export function ActionMenu({
       {open &&
         createPortal(
           <div {...contained}>
-            <div className="fixed inset-0 z-50" onClick={close} />
+            {/* The backdrop takes the wheel from whatever scrolls behind it. */}
+            <div
+              className="fixed inset-0 z-50"
+              onClick={close}
+              onWheel={close}
+            />
             <div
               ref={menuRef}
               role="menu"

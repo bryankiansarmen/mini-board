@@ -12,8 +12,8 @@ export function CreateColumnForm({ boardId }: { boardId: string }) {
   );
 
   return (
-    <form action={formAction} className="flex items-end gap-2">
-      <div className="w-full max-w-64 flex-1 space-y-1">
+    <form action={formAction} className="space-y-2">
+      <div className="space-y-1">
         <label
           htmlFor="column-title"
           className="block text-sm font-medium text-[var(--color-text-secondary)]"
@@ -34,7 +34,7 @@ export function CreateColumnForm({ boardId }: { boardId: string }) {
       <button
         type="submit"
         disabled={pending}
-        className="rounded-md bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
+        className="w-full rounded-md bg-[var(--color-accent)] px-4 py-2 text-sm font-medium text-[var(--color-on-accent)] transition-colors hover:opacity-90 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-60"
       >
         {pending ? "Creating…" : "Create column"}
       </button>

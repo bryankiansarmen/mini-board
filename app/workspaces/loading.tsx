@@ -6,15 +6,16 @@ export default function WorkspacesLoading() {
         <div className="h-full w-1/3 animate-[pulse_1s_infinite] bg-[var(--color-accent)]" />
       </div>
 
-      <header className="flex items-center justify-between border-b border-[var(--color-border)] px-6 py-4">
-        <div className="space-y-2">
-          <div className="h-6 w-36 animate-pulse rounded bg-[var(--color-surface-raised)]" />
-          <div className="h-4 w-48 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3 sm:px-6">
+        <div>
+          <div className="h-7 w-36 animate-pulse rounded bg-[var(--color-surface-raised)]" />
         </div>
-        <div className="h-9 w-24 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+        <div className="h-9 w-32 animate-pulse rounded bg-[var(--color-surface-raised)]" />
       </header>
 
       <section className="mx-auto w-full max-w-2xl flex-1 px-6 py-8">
+        <div className="mb-4 h-5 w-56 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+
         <div className="grid gap-6 sm:grid-cols-2">
           <div className="h-44 rounded-lg border border-[var(--color-border)] p-5">
             <div className="mb-4 h-5 w-36 animate-pulse rounded bg-[var(--color-surface-raised)]" />

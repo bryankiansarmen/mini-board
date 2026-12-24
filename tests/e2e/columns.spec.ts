@@ -206,7 +206,7 @@ test("column can be renamed on double-click and deleted via confirm modal", asyn
     page.getByRole("heading", { level: 3, name: "Backlog" }),
   ).toHaveCount(0);
   await expect(
-    page.getByText("No columns yet — create one above."),
+    page.getByText("No columns yet. Add your first one."),
   ).toBeVisible();
 
   await context.close();

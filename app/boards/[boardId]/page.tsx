@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { isAuthRetryableFetchError, type User } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
-import { CreateColumnForm } from "@/components/board/create-column-form";
+import { AppHeader } from "@/components/app-header";
 import { BoardView } from "@/components/board/board-view";
 import { KeepLastGood } from "@/components/board/keep-last-good";
 import { loadBoard } from "@/lib/boards/queries";
@@ -64,50 +64,37 @@ export default async function BoardPage({
 
   return (
     <KeepLastGood key={boardId} failed={false}>
-      <main className="flex min-h-full flex-1 flex-col">
-        <header className="border-b border-[var(--color-border)] px-6 py-4">
-          <div className="mx-auto w-full max-w-7xl">
-            <div className="flex items-center justify-between">
-              <Link
-                href={`/workspaces/${workspace.id}/boards`}
-                className="text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-accent)]"
-              >
-                ← {workspace.name} / Boards
-              </Link>
-              <Link
-                href={`/workspaces/${workspace.id}/members`}
-                className="text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-accent)]"
-              >
-                Members
-              </Link>
-            </div>
-            <h1 className="mt-1 text-lg font-semibold text-[var(--color-text-primary)]">
-              {board.title}
-            </h1>
-          </div>
-        </header>
+      {/* As tall as the viewport, so that the columns scroll and not the page.
+          The minimum keeps cards reachable on a very short screen. */}
+      <main className="flex h-dvh min-h-[28rem] flex-col">
+        <AppHeader
+          title={board.title}
+          crumbs={[
+            { label: "Workspaces", href: "/workspaces" },
+            {
+              label: workspace.name,
+              href: `/workspaces/${workspace.id}/boards`,
+            },
+          ]}
+        >
+          <Link
+            href={`/workspaces/${workspace.id}/members`}
+            className="text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-accent)]"
+          >
+            Members
+          </Link>
+        </AppHeader>
 
-        <section className="flex-1 px-6 py-6">
-          <div className="mx-auto w-full max-w-7xl">
-            <div className="mb-6 rounded-lg border border-[var(--color-border)] p-5">
-              <h2 className="mb-3 text-base font-semibold text-[var(--color-text-primary)]">
-                Add a column
-              </h2>
-              <CreateColumnForm boardId={board.id} />
-            </div>
-
-            <BoardView
-              boardId={board.id}
-              columns={columns}
-              cards={cards}
-              badgesByCard={badgesByCard}
-              members={members}
-              activities={activities}
-              currentUserId={user.id}
-              currentUserEmail={user.email ?? "unknown@example.com"}
-            />
-          </div>
-        </section>
+        <BoardView
+          boardId={board.id}
+          columns={columns}
+          cards={cards}
+          badgesByCard={badgesByCard}
+          members={members}
+          activities={activities}
+          currentUserId={user.id}
+          currentUserEmail={user.email ?? "unknown@example.com"}
+        />
       </main>
     </KeepLastGood>
   );

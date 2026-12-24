@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { AppHeader } from "@/components/app-header";
 import { CreateBoardForm } from "@/components/board/create-board-form";
 import { BoardList } from "@/components/board/board-list";
 import { isMalformedId, unwrap } from "@/lib/boards/queries";
@@ -66,27 +67,17 @@ export default async function BoardsPage({
 
   return (
     <main className="flex min-h-full flex-1 flex-col">
-      <header className="border-b border-[var(--color-border)] px-6 py-4">
-        <div className="mx-auto w-full max-w-4xl">
-          <div className="flex items-center justify-between">
-            <Link
-              href="/workspaces"
-              className="text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-accent)]"
-            >
-              ← Workspaces
-            </Link>
-            <Link
-              href={`/workspaces/${wsId}/members`}
-              className="text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-accent)]"
-            >
-              Members
-            </Link>
-          </div>
-          <h1 className="mt-1 text-lg font-semibold text-[var(--color-text-primary)]">
-            {workspace.name}
-          </h1>
-        </div>
-      </header>
+      <AppHeader
+        title={workspace.name}
+        crumbs={[{ label: "Workspaces", href: "/workspaces" }]}
+      >
+        <Link
+          href={`/workspaces/${wsId}/members`}
+          className="text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-accent)]"
+        >
+          Members
+        </Link>
+      </AppHeader>
 
       <section className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">
         <div className="mb-8 rounded-lg border border-[var(--color-border)] p-5">

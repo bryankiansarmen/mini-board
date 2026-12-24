@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -74,6 +74,18 @@ export function Column({
     id: `column-drop-${column.id}`,
   });
 
+  // The form stays below the list, so a card added from it can land out of
+  // sight. The flag keeps other changes from moving the list.
+  const listEndRef = useRef<HTMLDivElement>(null);
+  const revealNewCard = useRef(false);
+  const lastCardId = cards.at(-1)?.id;
+
+  useEffect(() => {
+    if (!revealNewCard.current) return;
+    revealNewCard.current = false;
+    listEndRef.current?.scrollIntoView({ block: "nearest" });
+  }, [lastCardId]);
+
   const style = {
     transform: CSS.Transform.toString(transform),
     transition,
@@ -142,7 +154,7 @@ export function Column({
     <div
       ref={setNodeRef}
       style={style}
-      className="flex w-72 shrink-0 flex-col rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)]"
+      className="flex max-h-full w-72 shrink-0 flex-col rounded-lg border border-[var(--color-border)] bg-[var(--color-bg)]"
     >
       <div className="group flex items-center justify-between gap-2 border-b border-[var(--color-border)] px-3 py-2.5">
         <div
@@ -243,7 +255,8 @@ export function Column({
 
       <div
         ref={setCardDropRef}
-        className={`flex-1 space-y-2 p-2 transition-colors ${
+        data-card-list
+        className={`min-h-0 overflow-y-auto p-2 transition-colors ${
           isOver
             ? "bg-[var(--color-accent-ghost)]"
             : ""
@@ -281,8 +294,16 @@ export function Column({
             </div>
           </SortableContext>
         )}
+        <div ref={listEndRef} />
+      </div>
 
-        <CreateCardForm columnId={column.id} />
+      <div className="shrink-0 px-2 pb-2">
+        <CreateCardForm
+          columnId={column.id}
+          onRevealNext={(reveal) => {
+            revealNewCard.current = reveal;
+          }}
+        />
       </div>
 
       {pending && !editing && (

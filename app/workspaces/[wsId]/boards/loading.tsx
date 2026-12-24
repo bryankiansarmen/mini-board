@@ -6,14 +6,12 @@ export default function WorkspaceBoardsLoading() {
         <div className="h-full w-1/3 animate-[pulse_1s_infinite] bg-[var(--color-accent)]" />
       </div>
 
-      <header className="border-b border-[var(--color-border)] px-6 py-4">
-        <div className="mx-auto w-full max-w-4xl">
-          <div className="flex items-center justify-between">
-            <div className="h-4 w-28 animate-pulse rounded bg-[var(--color-surface-raised)]" />
-            <div className="h-4 w-20 animate-pulse rounded bg-[var(--color-surface-raised)]" />
-          </div>
-          <div className="mt-2 h-6 w-44 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--color-border)] px-4 py-3 sm:px-6">
+        <div>
+          <div className="h-5 w-40 animate-pulse rounded bg-[var(--color-surface-raised)]" />
+          <div className="h-7 w-36 animate-pulse rounded bg-[var(--color-surface-raised)]" />
         </div>
+        <div className="h-9 w-32 animate-pulse rounded bg-[var(--color-surface-raised)]" />
       </header>
 
       <section className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">

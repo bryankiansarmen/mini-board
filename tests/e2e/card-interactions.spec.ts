@@ -170,7 +170,8 @@ test("the menu closes on scroll, but not on the scroll that reached it", async (
   await setUpBoard(page, ["To Do"], { "To Do": sixCards });
   const menu = page.getByRole("menu", { name: "Actions for Six" });
 
-  await page.evaluate(() => window.scrollTo(0, 0));
+  const list = column(page, "To Do").locator("[data-card-list]");
+  await list.evaluate((el) => el.scrollTo(0, 0));
   // Scrolls and opens in one task, so the scroll event arrives afterwards.
   await trigger(page, "Six").evaluate((el: HTMLElement) => {
     el.scrollIntoView({ block: "center" });
@@ -178,7 +179,7 @@ test("the menu closes on scroll, but not on the scroll that reached it", async (
   });
   await page.waitForTimeout(300);
   await expect(menu).toBeVisible();
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  expect(await list.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
 
   await page.mouse.wheel(0, -150);
   await expect(menu).toHaveCount(0);
@@ -298,8 +299,9 @@ test("on touch, actions are visible and a swipe does not drag", async ({
     if (request.headers()["next-action"]) actions.push(request.url());
   });
   const three = page.getByText("Three", { exact: true });
-  await three.evaluate((el) => el.scrollIntoView({ block: "center" }));
-  const scrolled = () => page.evaluate(() => window.scrollY);
+  await three.evaluate((el) => el.scrollIntoView({ block: "start" }));
+  const list = column(page, "To Do").locator("[data-card-list]");
+  const scrolled = () => list.evaluate((el) => el.scrollTop);
   const before = await scrolled();
   const box = (await three.boundingBox())!;
   const x = box.x + box.width / 2;
@@ -318,7 +320,7 @@ test("on touch, actions are visible and a swipe does not drag", async ({
   }
   await touch("touchEnd");
 
-  // The page scrolled, so the swipe did reach it.
+  // The list scrolled, so the swipe did reach it.
   await expect.poll(scrolled).toBeLessThan(before);
   await page.waitForTimeout(500);
   await expect(cardTitles(page, "To Do")).toHaveText(sixCards);

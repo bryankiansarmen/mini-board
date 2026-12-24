@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { createClient } from "@/lib/supabase/server";
+import { AppHeader } from "@/components/app-header";
 import { MemberList } from "@/components/workspace/member-list";
 import { isMalformedId, unwrap } from "@/lib/boards/queries";
 import type { MemberListItem } from "@/types";
@@ -61,19 +61,13 @@ export default async function MembersPage({
 
   return (
     <main className="flex min-h-full flex-1 flex-col">
-      <header className="border-b border-[var(--color-border)] px-6 py-4">
-        <div className="mx-auto w-full max-w-2xl">
-          <Link
-            href={`/workspaces/${wsId}/boards`}
-            className="text-sm text-[var(--color-text-secondary)] transition-colors hover:text-[var(--color-accent)]"
-          >
-            ← {workspace.name}
-          </Link>
-          <h1 className="mt-1 text-lg font-semibold text-[var(--color-text-primary)]">
-            Members
-          </h1>
-        </div>
-      </header>
+      <AppHeader
+        title="Members"
+        crumbs={[
+          { label: "Workspaces", href: "/workspaces" },
+          { label: workspace.name, href: `/workspaces/${wsId}/boards` },
+        ]}
+      />
 
       <section className="mx-auto w-full max-w-2xl flex-1 px-6 py-8">
         {members.length > 0 ? (

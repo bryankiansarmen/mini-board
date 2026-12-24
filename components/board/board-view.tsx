@@ -37,8 +37,8 @@ import { computeCardMove, neighborMove } from "@/lib/cards/position";
 import { useBoardMoves } from "@/lib/board/useBoardMoves";
 import { useBoardRealtime } from "@/lib/realtime/useBoardRealtime";
 import { useBoardPresence } from "@/lib/realtime/useBoardPresence";
-import { PresenceStack } from "@/components/board/presence-stack";
-import { ThemeToggle } from "@/components/theme-toggle";
+import { BoardToolbar } from "@/components/board/board-toolbar";
+import { CreateColumnForm } from "@/components/board/create-column-form";
 import { useBoardStore } from "@/lib/store/board";
 import type {
   CardBadges,
@@ -393,63 +393,52 @@ export function BoardView({
         onDragCancel={handleDragCancel}
         onDragEnd={handleDragEnd}
       >
-        <div className="flex items-start gap-4">
-          <SortableContext
-            items={columnIds}
-            strategy={horizontalListSortingStrategy}
+        <BoardToolbar
+          presenceList={presenceList}
+          showActivity={showActivity}
+          onToggleActivity={() => setShowActivity(!showActivity)}
+        />
+
+        <SortableContext
+          items={columnIds}
+          strategy={horizontalListSortingStrategy}
+        >
+          <div
+            data-realtime={realtimeStatus}
+            className="flex min-h-0 flex-1 items-start gap-4 overflow-x-auto overflow-y-hidden px-4 pb-4 pt-1 sm:px-6"
           >
-            <div
-              data-realtime={realtimeStatus}
-              className="flex items-start gap-4 overflow-x-auto pb-4"
-            >
+            {columns.map((column, idx) => (
+              <Column
+                key={column.id}
+                column={column}
+                columns={columns}
+                isFirst={idx === 0}
+                isLast={idx === columns.length - 1}
+                cards={cardsByColumn[column.id] ?? []}
+                badgesByCard={badgesByCard}
+                members={members}
+                onRequestDelete={() => setPendingDelete(column)}
+                onOpenDetail={setDetailCardId}
+                onDeletingCard={(cardId, deleting) =>
+                  markDeleting([cardId], deleting)
+                }
+                onMoveCard={handleMoveCard}
+                onReorderCard={handleReorderCard}
+                onMoveColumnLeft={() => handleMoveColumn(column.id, "left")}
+                onMoveColumnRight={() => handleMoveColumn(column.id, "right")}
+              />
+            ))}
+
+            <div className="w-64 shrink-0 space-y-3 rounded-lg border-2 border-dashed border-[var(--color-border)] p-3">
               {columns.length === 0 && (
-                <div className="flex h-64 w-full items-center justify-center rounded-lg border-2 border-dashed border-[var(--color-border)]">
-                  <p className="text-sm text-[var(--color-text-secondary)]">
-                    No columns yet — create one above.
-                  </p>
-                </div>
+                <p className="text-sm text-[var(--color-text-secondary)]">
+                  No columns yet. Add your first one.
+                </p>
               )}
-              {columns.map((column, idx) => (
-                <Column
-                  key={column.id}
-                  column={column}
-                  columns={columns}
-                  isFirst={idx === 0}
-                  isLast={idx === columns.length - 1}
-                  cards={cardsByColumn[column.id] ?? []}
-                  badgesByCard={badgesByCard}
-                  members={members}
-                  onRequestDelete={() => setPendingDelete(column)}
-                  onOpenDetail={setDetailCardId}
-                  onDeletingCard={(cardId, deleting) =>
-                    markDeleting([cardId], deleting)
-                  }
-                  onMoveCard={handleMoveCard}
-                  onReorderCard={handleReorderCard}
-                  onMoveColumnLeft={() => handleMoveColumn(column.id, "left")}
-                  onMoveColumnRight={() => handleMoveColumn(column.id, "right")}
-                />
-              ))}
+              <CreateColumnForm boardId={boardId} />
             </div>
-          </SortableContext>
-
-          {/* Presence avatars */}
-          <PresenceStack presenceList={presenceList} />
-
-          {/* Theme toggle */}
-          <ThemeToggle />
-
-          {/* Activity toggle button */}
-          <button
-            type="button"
-            onClick={() => setShowActivity(!showActivity)}
-            className="shrink-0 rounded-md border border-[var(--color-border)] px-3 py-1.5 text-xs font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-raised)]"
-            aria-expanded={showActivity}
-            aria-controls="activity-feed-panel"
-          >
-            {showActivity ? "Hide Activity" : "Activity"}
-          </button>
-        </div>
+          </div>
+        </SortableContext>
 
         <DragOverlay>
           {activeCard && (
