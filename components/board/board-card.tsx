@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
 import { renameBoard } from "@/lib/boards/actions";
-import { SAVE_FAILED } from "@/components/board/card-detail/thread-error";
+import { SAVE_FAILED } from "@/lib/shared/messages";
 import { ActionMenu } from "@/components/ui/action-menu";
 import type { BoardRow } from "@/types";
 

@@ -191,14 +191,14 @@ export async function dragCardTo(
   await page.mouse.up();
 }
 
-// Aborts Server Action requests from board pages, all of them by default or
-// only the first `times`.
+// Aborts Server Action requests, all of them by default or only the first
+// `times`. They come from board pages unless `url` says otherwise.
 export async function failServerActions(
   page: Page,
-  opts: { times?: number } = {},
+  opts: { times?: number; url?: RegExp } = {},
 ) {
   let remaining = opts.times ?? Infinity;
-  await page.route(/\/boards\/.+/, async (route) => {
+  await page.route(opts.url ?? /\/boards\/.+/, async (route) => {
     const request = route.request();
     if (
       remaining > 0 &&

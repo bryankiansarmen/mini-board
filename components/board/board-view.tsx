@@ -7,7 +7,7 @@ import {
   useState,
   useTransition,
 } from "react";
-import { useRouter } from "next/navigation";
+import { unstable_rethrow, useRouter } from "next/navigation";
 import {
   DndContext,
   DragOverlay,
@@ -35,6 +35,7 @@ import {
   calculatePositionAt,
   neighborColumnMove,
 } from "@/lib/columns/position";
+import { SAVE_FAILED } from "@/lib/shared/messages";
 import { todayIso } from "@/lib/cards/dates";
 import {
   EMPTY_FILTER,
@@ -421,10 +422,16 @@ export function BoardView({
     const cardIds = (cardsByColumn[pendingDelete.id] ?? []).map((c) => c.id);
     markDeleting(cardIds, true);
     startDelete(async () => {
-      const result = await deleteColumn(pendingDelete.id);
-      if (result.error) {
+      let failure: string | undefined;
+      try {
+        failure = (await deleteColumn(pendingDelete.id)).error;
+      } catch (error) {
+        unstable_rethrow(error);
+        failure = SAVE_FAILED;
+      }
+      if (failure) {
         markDeleting(cardIds, false);
-        setDeleteError(result.error);
+        setDeleteError(failure);
         return;
       }
       setPendingDelete(null);

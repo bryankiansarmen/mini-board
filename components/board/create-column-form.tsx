@@ -1,14 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
-import { createColumn, type ColumnFormState } from "@/lib/columns/actions";
-
-const initialState: ColumnFormState = {};
+import { createColumn } from "@/lib/columns/actions";
+import { keepTyped } from "@/lib/shared/form-action";
 
 export function CreateColumnForm({ boardId }: { boardId: string }) {
   const [state, formAction, pending] = useActionState(
-    createColumn.bind(null, boardId),
-    initialState,
+    keepTyped(createColumn.bind(null, boardId), "title"),
+    {},
   );
 
   return (
@@ -26,6 +25,7 @@ export function CreateColumnForm({ boardId }: { boardId: string }) {
           type="text"
           required
           maxLength={80}
+          defaultValue={state.typed}
           placeholder="e.g. To Do"
           className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus:border-[var(--color-accent)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
         />

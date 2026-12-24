@@ -1,8 +1,10 @@
 "use client";
 
 import { useOptimistic, useState, useTransition } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { deleteBoard, reorderBoard } from "@/lib/boards/actions";
 import { placeBoard, positionForStep, sortBoards } from "@/lib/boards/order";
+import { SAVE_FAILED } from "@/lib/shared/messages";
 import { BoardCard } from "@/components/board/board-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { BoardRow } from "@/types";
@@ -51,12 +53,17 @@ export function BoardList({
 
     setDeleteError(null);
     startTransition(async () => {
-      const result = await deleteBoard(pendingDelete.id);
-      if (result.error) {
-        setDeleteError(result.error);
-        return;
+      try {
+        const result = await deleteBoard(pendingDelete.id);
+        if (result.error) {
+          setDeleteError(result.error);
+          return;
+        }
+        setPendingDelete(null);
+      } catch (error) {
+        unstable_rethrow(error);
+        setDeleteError(SAVE_FAILED);
       }
-      setPendingDelete(null);
     });
   }
 

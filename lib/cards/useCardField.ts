@@ -1,8 +1,7 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import { updateCardDetails } from "@/lib/cards/actions";
 import type { CardDetailUpdates } from "@/lib/cards/service";
-
-const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
+import { SAVE_FAILED } from "@/lib/shared/messages";
 
 // What the user typed, and the value it was typed over.
 type Edit<T> = { value: T; base: T };

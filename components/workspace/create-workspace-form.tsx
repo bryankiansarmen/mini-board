@@ -1,17 +1,13 @@
 "use client";
 
 import { useActionState } from "react";
-import {
-  createWorkspace,
-  type WorkspaceFormState,
-} from "@/lib/workspace/actions";
-
-const initialState: WorkspaceFormState = {};
+import { keepTyped } from "@/lib/shared/form-action";
+import { createWorkspace } from "@/lib/workspace/actions";
 
 export function CreateWorkspaceForm() {
   const [state, formAction, pending] = useActionState(
-    createWorkspace,
-    initialState,
+    keepTyped(createWorkspace, "name"),
+    {},
   );
 
   return (
@@ -29,6 +25,7 @@ export function CreateWorkspaceForm() {
           type="text"
           required
           maxLength={80}
+          defaultValue={state.typed}
           placeholder="e.g. Product Team"
           className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus:border-[var(--color-accent)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
         />

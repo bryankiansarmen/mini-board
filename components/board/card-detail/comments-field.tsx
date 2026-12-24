@@ -9,10 +9,8 @@ import { useCardThread } from "@/lib/realtime/useCardThread";
 import { formatRelativeTime } from "@/lib/activity/format";
 import { AssigneeAvatar } from "@/components/board/card-meta";
 import { listComments, MAX_COMMENT_LENGTH } from "@/lib/comments/service";
-import {
-  SAVE_FAILED,
-  ThreadError,
-} from "@/components/board/card-detail/thread-error";
+import { SAVE_FAILED } from "@/lib/shared/messages";
+import { ThreadError } from "@/components/board/card-detail/thread-error";
 import { SkeletonRows } from "@/components/ui/skeleton-rows";
 import type { CommentRow, MemberListItem } from "@/types";
 

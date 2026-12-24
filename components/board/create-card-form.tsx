@@ -2,7 +2,7 @@
 
 import { useRef, useState, useTransition, type FormEvent } from "react";
 import { createCard } from "@/lib/cards/actions";
-import { SAVE_FAILED } from "@/components/board/card-detail/thread-error";
+import { SAVE_FAILED } from "@/lib/shared/messages";
 
 export function CreateCardForm({
   columnId,

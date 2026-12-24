@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, useTransition } from "react";
+import { unstable_rethrow } from "next/navigation";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
@@ -8,7 +9,7 @@ import { renameColumn } from "@/lib/columns/actions";
 import { deleteCard } from "@/lib/cards/actions";
 import { Card } from "@/components/board/card";
 import { CreateCardForm } from "@/components/board/create-card-form";
-import { SAVE_FAILED } from "@/components/board/card-detail/thread-error";
+import { SAVE_FAILED } from "@/lib/shared/messages";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type {
@@ -149,10 +150,16 @@ export function Column({
     setDeleteError(null);
     onDeletingCard(cardToDelete.id, true);
     startDeleteCard(async () => {
-      const result = await deleteCard(cardToDelete.id);
-      if (result.error) {
+      let failure: string | undefined;
+      try {
+        failure = (await deleteCard(cardToDelete.id)).error;
+      } catch (error) {
+        unstable_rethrow(error);
+        failure = SAVE_FAILED;
+      }
+      if (failure) {
         onDeletingCard(cardToDelete.id, false);
-        setDeleteError(result.error);
+        setDeleteError(failure);
         return;
       }
       setCardToDelete(null);

@@ -13,10 +13,8 @@ import {
   listChecklistItems,
   MAX_CHECKLIST_CONTENT_LENGTH,
 } from "@/lib/checklist/service";
-import {
-  SAVE_FAILED,
-  ThreadError,
-} from "@/components/board/card-detail/thread-error";
+import { SAVE_FAILED } from "@/lib/shared/messages";
+import { ThreadError } from "@/components/board/card-detail/thread-error";
 import { SkeletonRows } from "@/components/ui/skeleton-rows";
 import type { ChecklistItemRow } from "@/types";
 
