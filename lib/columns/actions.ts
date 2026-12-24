@@ -6,8 +6,10 @@ import { NAME_MAX, parseTitle } from "@/lib/shared/title";
 import {
   detectPositionDrift,
   renormalizePositions,
+  writtenPositions,
 } from "@/lib/shared/normalize";
 import { logActivity } from "@/lib/activity/log";
+import type { Positioned } from "@/lib/columns/position";
 
 export type ColumnFormState = {
   error?: string;
@@ -187,26 +189,30 @@ export async function reorderColumn(
 // renormalizeCardPositions; no-op when the board is already within bounds.
 export async function renormalizeColumnPositions(
   boardId: string,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; positions?: Positioned[] }> {
   const context = await getActionContext("re-normalize column positions");
   if (!context.ok) {
     return { error: context.error };
   }
   const { supabase } = context;
 
-  const { data: columns } = await supabase
+  const { data: columns, error: readError } = await supabase
     .from("columns")
     .select("id, position")
     .eq("board_id", boardId)
     .order("position", { ascending: true })
     .order("id");
 
-  const positions = (columns ?? []).map((column) => column.position);
-  if (!detectPositionDrift(positions)) {
-    return {};
+  if (readError) {
+    return { error: readError.message ?? "Failed to re-normalize columns." };
   }
 
-  const normalized = renormalizePositions(columns ?? []);
+  const current: Positioned[] = columns;
+  if (!detectPositionDrift(current.map((column) => column.position))) {
+    return { positions: current };
+  }
+
+  const normalized = renormalizePositions(current);
   const results = await Promise.all(
     normalized.map(({ id, position }) =>
       supabase.from("columns").update({ position }).eq("id", id),
@@ -217,9 +223,13 @@ export async function renormalizeColumnPositions(
   revalidatePath(`/boards/${boardId}`);
 
   const failed = results.find((result) => result.error);
+  const positions = writtenPositions(current, normalized, results);
   if (failed) {
-    return { error: failed.error?.message ?? "Failed to re-normalize columns." };
+    return {
+      error: failed.error?.message ?? "Failed to re-normalize columns.",
+      positions,
+    };
   }
 
-  return {};
+  return { positions };
 }

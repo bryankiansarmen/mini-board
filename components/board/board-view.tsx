@@ -346,24 +346,18 @@ export function BoardView({
     const lastVisible = visibleByColumn[targetColumnId]?.at(-1);
     if (!overCardId && lastVisible?.id === active.id) return;
 
-    const move = computeCardMove(
-      cards,
-      String(active.id),
-      targetColumnId,
-      overCardId,
+    const cardId = String(active.id);
+    const columnId = targetColumnId;
+    void moveCardTo(cardId, (cards) =>
+      computeCardMove(cards, cardId, columnId, overCardId),
     );
-
-    // No-op drop (card didn't change position), nothing to write.
-    if (!move) return;
-
-    void moveCardTo(String(active.id), move);
   }
 
   function handleColumnDragEnd(event: DragEndEvent) {
     const { active, over } = event;
     if (!over || active.id === over.id) return;
 
-    const { cards, columns } = useBoardStore.getState();
+    const { cards } = useBoardStore.getState();
 
     // `over` may resolve to the column-drop droppable inside a column or even
     // a card; map it back to the owning column so column drags always target a
@@ -381,50 +375,39 @@ export function BoardView({
       }
     }
 
-    moveColumnToIndex(
-      String(active.id),
-      columns.findIndex((c) => c.id === overColumnId),
-    );
-  }
-
-  function moveColumnToIndex(columnId: string, newIndex: number) {
-    const { columns } = useBoardStore.getState();
-    const oldIndex = columns.findIndex((c) => c.id === columnId);
-    if (oldIndex === -1 || newIndex === oldIndex) return;
-    if (newIndex < 0 || newIndex >= columns.length) return;
-
-    const reordered = arrayMove(columns, oldIndex, newIndex);
-    void moveColumnTo(columnId, calculatePositionAt(reordered, newIndex));
+    const columnId = String(active.id);
+    void moveColumnTo((columns) => {
+      const oldIndex = columns.findIndex((c) => c.id === columnId);
+      const newIndex = columns.findIndex((c) => c.id === overColumnId);
+      if (oldIndex === -1 || newIndex === -1 || newIndex === oldIndex) {
+        return null;
+      }
+      const reordered = arrayMove(columns, oldIndex, newIndex);
+      return { columnId, position: calculatePositionAt(reordered, newIndex) };
+    });
   }
 
   function handleMoveCard(cardId: string, targetColumnId: string) {
-    const { cards } = useBoardStore.getState();
-    const card = cards.find((c) => c.id === cardId);
-    if (!card || card.column_id === targetColumnId) return;
+    void moveCardTo(cardId, (cards) => {
+      const card = cards.find((c) => c.id === cardId);
+      if (!card || card.column_id === targetColumnId) return null;
 
-    const targetCards = cards.filter((c) => c.column_id === targetColumnId);
-    void moveCardTo(cardId, {
-      columnId: targetColumnId,
-      position: calculatePositionAt(targetCards, targetCards.length),
+      const targetCards = cards.filter((c) => c.column_id === targetColumnId);
+      return {
+        columnId: targetColumnId,
+        position: calculatePositionAt(targetCards, targetCards.length),
+      };
     });
   }
 
   function handleReorderCard(cardId: string, direction: "up" | "down") {
-    const place = neighborMove(
-      useBoardStore.getState().cards,
-      cardId,
-      direction,
-    );
-    if (place) void moveCardTo(cardId, place);
+    void moveCardTo(cardId, (cards) => neighborMove(cards, cardId, direction));
   }
 
   function handleMoveColumn(columnId: string, direction: "left" | "right") {
-    const move = neighborColumnMove(
-      useBoardStore.getState().columns,
-      columnId,
-      direction,
+    void moveColumnTo((columns) =>
+      neighborColumnMove(columns, columnId, direction),
     );
-    if (move) void moveColumnTo(move.columnId, move.position);
   }
 
   const pendingDeleteCount = pendingDelete

@@ -1,4 +1,4 @@
-import { execFileSync } from "node:child_process";
+
 import { expect, test, type Page } from "@playwright/test";
 import {
   addCard,
@@ -7,7 +7,7 @@ import {
   failServerActions,
   setupSharedBoard,
 } from "./helpers";
-import { miniBoardDatabase } from "./database-guard";
+import { connectDatabase, sql } from "./database";
 
 // Board queries run on the server, out of reach of request interception, so
 // failures are made in the database: a restrictive policy that raises for one
@@ -18,45 +18,7 @@ const LOAD_ERROR = "Couldn't load this board.";
 
 test.describe.configure({ timeout: 90_000 });
 
-try {
-  process.loadEnvFile(".env.local");
-} catch {
-  // Variables already set in the environment are enough.
-}
-
-// Resolved before any test signs up, so that a run pointed at the wrong stack
-// stops without having done anything.
-let database: string;
-
-test.beforeAll(() => {
-  database = miniBoardDatabase(process.env.NEXT_PUBLIC_SUPABASE_URL, (port) =>
-    execFileSync("docker", [
-      "ps",
-      "--filter",
-      `publish=${port}`,
-      "--format",
-      "{{.Names}}",
-    ])
-      .toString()
-      .split("\n")
-      .map((name) => name.trim())
-      .filter(Boolean),
-  );
-});
-
-function sql(statement: string) {
-  execFileSync("docker", [
-    "exec",
-    database,
-    "psql",
-    "-U",
-    "postgres",
-    "-v",
-    "ON_ERROR_STOP=1",
-    "-c",
-    statement,
-  ]);
-}
+test.beforeAll(connectDatabase);
 
 function boardIdOf(page: Page) {
   return new URL(page.url()).pathname.split("/").pop()!;

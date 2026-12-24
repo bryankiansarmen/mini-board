@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createPendingPlaces } from "@/lib/board/pendingPlaces";
+import type { Positioned } from "@/lib/columns/position";
 import type { CardRow, ColumnRow } from "@/types";
 import {
   reconcileCardList,
@@ -25,7 +26,7 @@ export const cardPlaces = createPendingPlaces<CardPlace>(
 );
 export const columnPositions = createPendingPlaces<number>((a, b) => a === b);
 
-// Every row the server sends goes through one of these two.
+// Everything the server sends goes through one of these two.
 function placeCard(card: CardRow): CardRow {
   const { columnId, position } = cardPlaces.observe(card.id, {
     columnId: card.column_id,
@@ -56,12 +57,14 @@ type BoardCardsState = {
     attempted: CardPlace,
     previous: CardPlace,
   ) => void;
+  respaceCards: (columnId: string, positions: Positioned[]) => void;
   moveColumnOptimistic: (columnId: string, position: number) => void;
   revertColumnMove: (
     columnId: string,
     attempted: number,
     previous: number,
   ) => void;
+  respaceColumns: (positions: Positioned[]) => void;
   reconcileCard: (
     payload: RealtimePostgresChangesPayload<CardRow>,
   ) => void;
@@ -108,6 +111,21 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
       ),
     })),
 
+  // A card moved out of the column since keeps the position it has there.
+  respaceCards: (columnId, positions) =>
+    set((state) => {
+      const byId = new Map(positions.map((p) => [p.id, p.position]));
+      return {
+        cards: sortCards(
+          state.cards.map((card) =>
+            card.column_id === columnId && byId.has(card.id)
+              ? placeCard({ ...card, position: byId.get(card.id)! })
+              : card,
+          ),
+        ),
+      };
+    }),
+
   moveColumnOptimistic: (columnId, position) =>
     set((state) => ({
       columns: sortColumns(
@@ -127,6 +145,20 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
         ),
       ),
     })),
+
+  respaceColumns: (positions) =>
+    set((state) => {
+      const byId = new Map(positions.map((p) => [p.id, p.position]));
+      return {
+        columns: sortColumns(
+          state.columns.map((column) =>
+            byId.has(column.id)
+              ? placeColumn({ ...column, position: byId.get(column.id)! })
+              : column,
+          ),
+        ),
+      };
+    }),
 
   reconcileCard: (payload) =>
     set((state) => ({

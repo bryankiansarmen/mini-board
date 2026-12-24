@@ -5,6 +5,7 @@ import {
   type Page,
   type Route,
 } from "@playwright/test";
+import { connectDatabase, sql } from "./database";
 import {
   cardTitles,
   column,
@@ -16,21 +17,33 @@ import {
 
 // Holds each Server Action request from a board page until releaseNext() is
 // called for it, then hands it on to any earlier route or the network.
+// dropNext() makes the request fail instead.
 async function holdServerActions(page: Page) {
-  const held: (() => void)[] = [];
+  const held: ((drop: boolean) => void)[] = [];
   const handler = async (route: Route) => {
     const request = route.request();
     if (request.method() === "POST" && request.headers()["next-action"]) {
-      await new Promise<void>((resolve) => held.push(resolve));
+      if (await new Promise<boolean>((resolve) => held.push(resolve))) {
+        await route.abort();
+        return;
+      }
     }
     await route.fallback();
   };
   await page.route(/\/boards\/.+/, handler);
+  const waitForNext = () =>
+    expect.poll(() => held.length, { timeout: 15_000 }).toBeGreaterThan(0);
   return {
+    waitForNext,
     releaseNext: async () => {
-      await expect.poll(() => held.length).toBeGreaterThan(0);
-      held.shift()!();
+      await waitForNext();
+      held.shift()!(false);
     },
+    dropNext: async () => {
+      await waitForNext();
+      held.shift()!(true);
+    },
+    count: () => held.length,
   };
 }
 
@@ -372,6 +385,104 @@ test("a column moved twice never leaves its second place", async ({ page }) => {
 
   await page.reload();
   await expect(headings).toHaveText(["Doing", "Done", "To Do"]);
+});
+
+test.describe("moves made during a re-spacing", () => {
+  test.beforeAll(connectDatabase);
+
+  // Close enough for the next move to ask for a re-spacing, and far from the
+  // whole numbers it gives out, where a place on the old scale would sort last.
+  const DRIFTED = [10, 10.00001, 10.00002, 20];
+
+  const values = (titles: string[]) =>
+    titles.map((title, i) => `('${title}', ${DRIFTED[i]})`).join(", ");
+
+  async function reloadLive(page: Page) {
+    await page.reload();
+    await expect(page.locator('[data-realtime="SUBSCRIBED"]')).toBeVisible({
+      timeout: 15_000,
+    });
+  }
+
+  async function setUpDriftedCards(page: Page) {
+    const cards = ["One", "Two", "Three", "Four"];
+    await setUpBoard(page, ["To Do"], { "To Do": cards });
+    const boardId = new URL(page.url()).pathname.split("/").pop()!;
+    sql(`update public.cards set position = drifted.position
+      from (values ${values(cards)}) as drifted(title, position)
+      where cards.title = drifted.title and cards.column_id in
+        (select id from public.columns where board_id = '${boardId}')`);
+    await reloadLive(page);
+    await expect(cardTitles(page, "To Do")).toHaveText(cards);
+  }
+
+  // Lets the first move save, which leaves the re-spacing it asks for held.
+  async function saveFirstMove(
+    page: Page,
+    hold: Awaited<ReturnType<typeof holdServerActions>>,
+  ) {
+    await hold.releaseNext();
+    await hold.waitForNext();
+    await page.waitForTimeout(1000);
+    expect(hold.count()).toBe(1);
+  }
+
+  test("a card moved to the top lands there", async ({ page }) => {
+    await setUpDriftedCards(page);
+    const hold = await holdServerActions(page);
+    await chooseFromMenu(page, "Four", "Move up");
+    await saveFirstMove(page, hold);
+
+    await chooseFromMenu(page, "Two", "Move up");
+    await letSaveLand(page, hold);
+    const order = ["Two", "One", "Four", "Three"];
+    await expect(cardTitles(page, "To Do")).toHaveText(order);
+    await letSaveLand(page, hold);
+
+    await page.reload();
+    await expect(cardTitles(page, "To Do")).toHaveText(order);
+  });
+
+  test("a card still moves when the re-spacing fails", async ({ page }) => {
+    await setUpDriftedCards(page);
+    const hold = await holdServerActions(page);
+    await chooseFromMenu(page, "Four", "Move up");
+    await saveFirstMove(page, hold);
+
+    await chooseFromMenu(page, "Two", "Move up");
+    await hold.dropNext();
+    const order = ["Two", "One", "Four", "Three"];
+    await expect(cardTitles(page, "To Do")).toHaveText(order);
+    await letSaveLand(page, hold);
+
+    await page.reload();
+    await expect(cardTitles(page, "To Do")).toHaveText(order);
+  });
+
+  test("a column moved to the front lands there", async ({ page }) => {
+    const columns = ["One", "Two", "Three", "Four"];
+    await setUpBoard(page, columns);
+    const boardId = new URL(page.url()).pathname.split("/").pop()!;
+    sql(`update public.columns set position = drifted.position
+      from (values ${values(columns)}) as drifted(title, position)
+      where columns.title = drifted.title and board_id = '${boardId}'`);
+    await reloadLive(page);
+    const headings = page.getByRole("heading", { level: 3 });
+    await expect(headings).toHaveText(columns);
+
+    const hold = await holdServerActions(page);
+    await chooseFromMenu(page, "Four", "Move left");
+    await saveFirstMove(page, hold);
+
+    await chooseFromMenu(page, "Two", "Move left");
+    await letSaveLand(page, hold);
+    const order = ["Two", "One", "Four", "Three"];
+    await expect(headings).toHaveText(order);
+    await letSaveLand(page, hold);
+
+    await page.reload();
+    await expect(headings).toHaveText(order);
+  });
 });
 
 // The drag context numbers itself unless it is given an id, and the server's

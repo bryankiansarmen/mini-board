@@ -132,6 +132,36 @@ describe("useBoardStore", () => {
     expect(store().columns[0].position).toBe(7);
   });
 
+  it("re-spaces the cards of one column only", () => {
+    store().hydrateCards([
+      card("a", "c1", 5),
+      card("b", "c1", 5.00001),
+      card("c", "c2", 7),
+    ]);
+    store().respaceCards("c1", [
+      { id: "b", position: 0 },
+      { id: "a", position: 1 },
+      { id: "c", position: 2 },
+    ]);
+    expect(store().cards.map((c) => [c.id, c.position])).toEqual([
+      ["b", 0],
+      ["a", 1],
+      ["c", 7],
+    ]);
+  });
+
+  it("re-spaces columns", () => {
+    store().hydrateColumns([column("x", "b1", 5), column("y", "b1", 5.00001)]);
+    store().respaceColumns([
+      { id: "x", position: 0 },
+      { id: "y", position: 1 },
+    ]);
+    expect(store().columns.map((c) => [c.id, c.position])).toEqual([
+      ["x", 0],
+      ["y", 1],
+    ]);
+  });
+
   it("reconciles a card INSERT/UPDATE via a Realtime payload", () => {
     useBoardStore
       .getState()

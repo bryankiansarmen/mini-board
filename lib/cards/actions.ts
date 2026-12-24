@@ -6,12 +6,14 @@ import { CARD_TITLE_MAX, parseTitle } from "@/lib/shared/title";
 import {
   detectPositionDrift,
   renormalizePositions,
+  writtenPositions,
 } from "@/lib/shared/normalize";
 import {
   updateCardDetails as updateCardDetailsService,
   type CardDetailUpdates,
 } from "@/lib/cards/service";
 import { logActivity } from "@/lib/activity/log";
+import type { Positioned } from "@/lib/columns/position";
 
 export type CardFormState = {
   error?: string;
@@ -231,9 +233,11 @@ export async function moveCard(
 // adjacent positions have drifted within DRIFT_THRESHOLD (repeated midpoint
 // drops between the same two neighbors exhaust the gap). No-op when the
 // column is already within bounds; idempotent and safe to call defensively.
+// `positions` is where every card of the column ended up, also after a failure
+// that left only some of them moved.
 export async function renormalizeCardPositions(
   columnId: string,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; positions?: Positioned[] }> {
   const context = await getActionContext("re-normalize card positions");
   if (!context.ok) {
     return { error: context.error };
@@ -250,7 +254,7 @@ export async function renormalizeCardPositions(
     return { error: "Column not found." };
   }
 
-  const { data: cards } = await supabase
+  const { data: cards, error: readError } = await supabase
     .from("cards")
     .select("id, position")
     .eq("column_id", columnId)
@@ -258,14 +262,18 @@ export async function renormalizeCardPositions(
     // Clients break ties by id, and re-spacing must keep the order they show.
     .order("id");
 
-  const positions = (cards ?? []).map((card) => card.position);
-  if (!detectPositionDrift(positions)) {
-    return {};
+  if (readError) {
+    return { error: readError.message ?? "Failed to re-normalize cards." };
+  }
+
+  const current: Positioned[] = cards;
+  if (!detectPositionDrift(current.map((card) => card.position))) {
+    return { positions: current };
   }
 
   // Renormalize preserves relative order, then write every card's new whole-
   // integer position. RLS scopes each update through the column's board.
-  const normalized = renormalizePositions(cards ?? []);
+  const normalized = renormalizePositions(current);
   const results = await Promise.all(
     normalized.map(({ id, position }) =>
       supabase.from("cards").update({ position }).eq("id", id),
@@ -276,11 +284,15 @@ export async function renormalizeCardPositions(
   revalidatePath(`/boards/${column.board_id}`);
 
   const failed = results.find((result) => result.error);
+  const positions = writtenPositions(current, normalized, results);
   if (failed) {
-    return { error: failed.error?.message ?? "Failed to re-normalize cards." };
+    return {
+      error: failed.error?.message ?? "Failed to re-normalize cards.",
+      positions,
+    };
   }
 
-  return {};
+  return { positions };
 }
 
 export async function deleteCard(
