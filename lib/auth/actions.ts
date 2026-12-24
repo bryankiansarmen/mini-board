@@ -55,27 +55,6 @@ export async function signup(
   redirect(safeNextPath(String(formData.get("next") ?? "")));
 }
 
-export async function loginWithGoogle(
-  _prevState: AuthFormState,
-  _formData: FormData,
-): Promise<AuthFormState> {
-  const supabase = await createClient();
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
-
-  const { data, error } = await supabase.auth.signInWithOAuth({
-    provider: "google",
-    options: {
-      redirectTo: `${siteUrl}/auth/callback`,
-    },
-  });
-
-  if (error) {
-    return { error: error.message };
-  }
-
-  redirect(data.url);
-}
-
 export async function logout(): Promise<void> {
   const supabase = await createClient();
   await supabase.auth.signOut();

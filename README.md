@@ -8,7 +8,7 @@ The technical centerpiece is **real-time sync with correct concurrent-edit behav
 
 MVP scope:
 
-- Email/password + Google OAuth authentication
+- Email/password authentication
 - Workspace creation and membership via shareable invite code
 - Board, column, and card CRUD
 - Drag-and-drop reordering within and across columns with optimistic updates and fractional position re-normalization

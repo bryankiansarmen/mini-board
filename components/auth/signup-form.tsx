@@ -2,16 +2,14 @@
 
 import Link from "next/link";
 import { useActionState } from "react";
-import { signup, loginWithGoogle, type AuthFormState } from "@/lib/auth/actions";
-import { GoogleSignInButton } from "@/components/auth/google-sign-in-button";
+import { signup, type AuthFormState } from "@/lib/auth/actions";
 
 const initialState: AuthFormState = {};
 
 export function SignupForm({ next }: { next?: string }) {
   const [state, formAction, pending] = useActionState(signup, initialState);
-  const [googleState, googleAction] = useActionState(loginWithGoogle, initialState);
 
-  const error = state.error ?? googleState.error;
+  const error = state.error;
 
   return (
     <div className="w-full max-w-sm space-y-6">
@@ -76,19 +74,6 @@ export function SignupForm({ next }: { next?: string }) {
         >
           {pending ? "Creating account…" : "Sign up"}
         </button>
-      </form>
-
-      <div className="relative">
-        <div className="absolute inset-0 flex items-center">
-          <span className="w-full border-t border-[var(--color-border)]" />
-        </div>
-        <div className="relative flex justify-center text-xs uppercase text-[var(--color-text-secondary)]">
-          <span className="bg-[var(--color-surface-raised)] px-2">or</span>
-        </div>
-      </div>
-
-      <form action={googleAction}>
-        <GoogleSignInButton />
       </form>
 
       <p className="text-center text-sm text-[var(--color-text-secondary)]">
