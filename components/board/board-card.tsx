@@ -111,6 +111,9 @@ export function BoardCard({
             onChange={(event) => setTitle(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
+                // Saving can move focus to the menu trigger before the key press
+                // ends, and the same Enter would then open the menu.
+                event.preventDefault();
                 refocusMenu.current = true;
                 submitRename();
               } else if (event.key === "Escape") {

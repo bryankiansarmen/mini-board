@@ -197,6 +197,26 @@ test("a rename is dropped on Escape and keeps its text on failure", async ({
   ).toBeFocused();
   expect(actions.seen()).toBe(0);
 
+  const trigger = page.getByRole("button", { name: "Actions for Original" });
+  await chooseFromMenu(page, "Original", "Rename");
+  await input.press("Enter");
+  await expect(input).toHaveCount(0);
+  // A menu opened by the same key press gets time to show before the check.
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(trigger).toBeFocused();
+
+  await chooseFromMenu(page, "Original", "Rename");
+  await input.fill("  ");
+  await input.press("Enter");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Board title is required." }),
+  ).toBeVisible();
+  await expect(input).toBeFocused();
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await input.press("Escape");
+  expect(actions.seen()).toBe(0);
+
   await chooseFromMenu(page, "Original", "Rename");
   await input.fill("Unsaved");
   await input.press("Enter");
@@ -210,6 +230,10 @@ test("a rename is dropped on Escape and keeps its text on failure", async ({
   await (await actions.next()).continue();
   await expect(boardTitles(page)).toHaveText(["Unsaved"]);
   await expect(input).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Actions for Unsaved" }),
+  ).toBeFocused();
+  await expect(page.getByRole("menu")).toHaveCount(0);
   expect(actions.seen()).toBe(2);
 });
 
