@@ -1,32 +1,64 @@
-// Tracks, for each item with saves in flight, the last place known to be saved.
-// The store only holds what is on screen, which after two quick moves is an
-// unsaved place, so it cannot say where a failed move should go back to.
+type Pending<T> = {
+  // The last place known to be saved, where a failed move goes back to.
+  saved: T;
+  // Where the item is on screen until its saves have ended.
+  shown: T;
+  // Every place moved to since the item was last at rest.
+  targets: T[];
+  settled: number;
+  // How many moves had been made when somebody else's place last came in. It
+  // wins over those moves, and any move made since wins over it. Zero if none.
+  foreignAfter: number;
+};
+
+// Tracks the items with saves in flight. While an item has one, the server can
+// only send places that are behind the screen: saves run one at a time, and each
+// response and live event describes a moment before the later moves were saved.
 export function createPendingPlaces<T>(same: (a: T, b: T) => boolean) {
-  const pending = new Map<string, { saved: T; shown: T; count: number }>();
+  const pending = new Map<string, Pending<T>>();
 
   return {
     // `current` is where the item is on screen just before moving to `target`.
     start(id: string, current: T, target: T) {
       const entry = pending.get(id);
-      if (!entry) {
-        pending.set(id, { saved: current, shown: target, count: 1 });
+      if (entry) {
+        entry.shown = target;
+        entry.targets.push(target);
         return;
       }
-      // If the item is not where the last local move left it, a Realtime event
-      // or server refresh put it there, so that place is a saved one.
-      if (!same(current, entry.shown)) entry.saved = current;
-      entry.shown = target;
-      entry.count += 1;
+      pending.set(id, {
+        saved: current,
+        shown: target,
+        targets: [target],
+        settled: 0,
+        foreignAfter: 0,
+      });
     },
 
-    // Records how one save ended. Once nothing is left pending, returns the
-    // revert needed to bring the screen back to the saved place, if any.
+    // Takes a place the server sent and returns the one to show. Seeing the
+    // same place again changes nothing, so this may run during a render.
+    observe(id: string, place: T): T {
+      const entry = pending.get(id);
+      if (!entry) return place;
+      if (entry.targets.some((target) => same(target, place))) {
+        entry.saved = place;
+        entry.foreignAfter = 0;
+      } else if (!same(place, entry.saved)) {
+        entry.saved = place;
+        entry.foreignAfter = entry.targets.length;
+      }
+      return entry.shown;
+    },
+
+    // Records how one save ended, in the order the moves were made. Once nothing
+    // is left pending, returns the revert needed to bring the screen back to the
+    // saved place, if any.
     settle(id: string, target: T, ok: boolean) {
       const entry = pending.get(id);
       if (!entry) return null;
-      if (ok) entry.saved = target;
-      entry.count -= 1;
-      if (entry.count > 0) return null;
+      if (ok && entry.settled >= entry.foreignAfter) entry.saved = target;
+      entry.settled += 1;
+      if (entry.settled < entry.targets.length) return null;
 
       pending.delete(id);
       return same(entry.shown, entry.saved)

@@ -9,15 +9,6 @@ async function tabTo(page: Page, target: Locator) {
   }
 }
 
-// The board drawn after a save can briefly undo a later move that is not saved
-// yet, which closes an open menu. So each save is left to finish.
-async function pressAndSave(page: Page, key: string) {
-  const saved = page.waitForResponse((response) =>
-    Boolean(response.request().headers()["next-action"]),
-  );
-  await page.keyboard.press(key);
-  await (await saved).finished();
-}
 
 test("a card can be handled from login to delete by keyboard alone", async ({
   page,
@@ -67,7 +58,7 @@ test("a card can be handled from login to delete by keyboard alone", async ({
   await page.keyboard.press("ArrowDown");
   await page.keyboard.press("ArrowDown");
   await expect(item("Move up")).toBeFocused();
-  await pressAndSave(page, "Enter");
+  await page.keyboard.press("Enter");
   await expect(cardTitles(page, "To Do")).toHaveText(["Two", "One"]);
   await expect(actions).toBeFocused();
 
@@ -75,7 +66,7 @@ test("a card can be handled from login to delete by keyboard alone", async ({
   await page.keyboard.press("End");
   await page.keyboard.press("ArrowUp");
   await expect(item("Move to Done")).toBeFocused();
-  await pressAndSave(page, "Enter");
+  await page.keyboard.press("Enter");
   await expect(cardTitles(page, "Done")).toHaveText(["Old", "Two"]);
 
   const confirm = page.getByRole("dialog", { name: "Delete card?" });
@@ -86,7 +77,7 @@ test("a card can be handled from login to delete by keyboard alone", async ({
   await page.keyboard.press("Enter");
   await expect(confirm.getByRole("button", { name: "Cancel" })).toBeFocused();
   await page.keyboard.press("Tab");
-  await pressAndSave(page, "Enter");
+  await page.keyboard.press("Enter");
   await expect(confirm).toHaveCount(0);
   await expect(cardTitles(page, "Done")).toHaveText(["Old"]);
 

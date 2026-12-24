@@ -1,14 +1,19 @@
 "use client";
 
-import { useState } from "react";
+
 import { moveCard, renormalizeCardPositions } from "@/lib/cards/actions";
 import {
   renormalizeColumnPositions,
   reorderColumn,
 } from "@/lib/columns/actions";
-import { createPendingPlaces } from "@/lib/board/pendingPlaces";
+
 import { detectPositionDrift } from "@/lib/shared/normalize";
-import { useBoardStore, type CardPlace } from "@/lib/store/board";
+import {
+  cardPlaces,
+  columnPositions,
+  useBoardStore,
+  type CardPlace,
+} from "@/lib/store/board";
 import type { CardRow, ColumnRow } from "@/types";
 
 const CARD_MOVE_FAILED = "Couldn't move card. Your change was reverted.";
@@ -40,14 +45,6 @@ export function useBoardMoves({
   onColumnsChange: (c: ColumnRow[]) => void;
   onError: (message: string) => void;
 }) {
-  const [cardPlaces] = useState(() =>
-    createPendingPlaces<CardPlace>(
-      (a, b) => a.columnId === b.columnId && a.position === b.position,
-    ),
-  );
-  const [columnPositions] = useState(() =>
-    createPendingPlaces<number>((a, b) => a === b),
-  );
 
   async function moveCardTo(cardId: string, place: CardPlace) {
     const card = useBoardStore.getState().cards.find((c) => c.id === cardId);

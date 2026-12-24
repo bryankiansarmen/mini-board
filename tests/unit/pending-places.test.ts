@@ -1,6 +1,11 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { createPendingPlaces } from "@/lib/board/pendingPlaces";
-import { useBoardStore, type CardPlace } from "@/lib/store/board";
+import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
+import {
+  cardPlaces,
+  columnPositions,
+  useBoardStore,
+  type CardPlace,
+} from "@/lib/store/board";
 import type { CardRow, ColumnRow } from "@/types";
 
 const store = () => useBoardStore.getState();
@@ -31,12 +36,26 @@ const column = (position: number): ColumnRow => ({
   created_at: "2026-01-01T00:00:00Z",
 });
 
-// Drives the tracker against the real store the way a move does: show the
-// target at once, then apply whatever revert the settled save asks for.
+function echo<T extends { id: string }>(
+  table: string,
+  row: T,
+): RealtimePostgresChangesPayload<T> {
+  return {
+    eventType: "UPDATE",
+    schema: "public",
+    table,
+    commit_timestamp: "2026-01-01T00:00:00Z",
+    new: row,
+    old: { id: row.id },
+    errors: [],
+  } as unknown as RealtimePostgresChangesPayload<T>;
+}
+
+// Drives the trackers and the store the way a move does: show the target at
+// once, then apply whatever revert the settled save asks for. Every test has to
+// settle all its moves, because the trackers outlive it.
 function cardMoves() {
-  const places = createPendingPlaces<CardPlace>(
-    (a, b) => a.columnId === b.columnId && a.position === b.position,
-  );
+
   const shown = (): CardPlace => ({
     columnId: store().cards[0].column_id,
     position: store().cards[0].position,
@@ -44,10 +63,10 @@ function cardMoves() {
   return {
     shown,
     move(target: CardPlace) {
-      places.start("card", shown(), target);
+      cardPlaces.start("card", shown(), target);
       store().moveCardOptimistic("card", target.columnId, target.position);
       return (ok: boolean) => {
-        const revert = places.settle("card", target, ok);
+        const revert = cardPlaces.settle("card", target, ok);
         if (revert) {
           store().revertCardMove("card", revert.attempted, revert.previous);
         }
@@ -57,15 +76,15 @@ function cardMoves() {
 }
 
 function columnMoves() {
-  const places = createPendingPlaces<number>((a, b) => a === b);
+
   const shown = () => store().columns[0].position;
   return {
     shown,
     move(target: number) {
-      places.start("column", shown(), target);
+      columnPositions.start("column", shown(), target);
       store().moveColumnOptimistic("column", target);
       return (ok: boolean) => {
-        const revert = places.settle("column", target, ok);
+        const revert = columnPositions.settle("column", target, ok);
         if (revert) {
           store().revertColumnMove("column", revert.attempted, revert.previous);
         }
@@ -111,6 +130,7 @@ describe("overlapping card moves", () => {
     const moves = cardMoves();
     const only = moves.move(B);
     store().hydrateCards([card(D)]);
+    expect(moves.shown()).toEqual(B);
     only(false);
     expect(moves.shown()).toEqual(D);
   });
@@ -123,6 +143,108 @@ describe("overlapping card moves", () => {
     first(false);
     second(false);
     expect(moves.shown()).toEqual(D);
+  });
+
+  it("stays at the second target while the first save comes back", () => {
+    const moves = cardMoves();
+    const first = moves.move(B);
+    const second = moves.move(C);
+    store().hydrateCards([card(B)]);
+    expect(moves.shown()).toEqual(C);
+    store().reconcileCard(echo("cards", card(B)));
+    expect(moves.shown()).toEqual(C);
+    first(true);
+    store().hydrateCards([card(B)]);
+    expect(moves.shown()).toEqual(C);
+    second(true);
+    expect(moves.shown()).toEqual(C);
+  });
+
+  it("applies other fields while a move is pending", () => {
+    const moves = cardMoves();
+    const only = moves.move(B);
+    store().reconcileCard(echo("cards", { ...card(A), title: "Renamed" }));
+    expect(store().cards[0].title).toBe("Renamed");
+    expect(moves.shown()).toEqual(B);
+    store().hydrateCards([{ ...card(A), title: "Again" }]);
+    expect(store().cards[0].title).toBe("Again");
+    expect(moves.shown()).toEqual(B);
+    only(true);
+    expect(moves.shown()).toEqual(B);
+  });
+
+  it("gives way to a teammate's later place when the response comes first", () => {
+    const moves = cardMoves();
+    const only = moves.move(B);
+    store().reconcileCard(echo("cards", card(B)));
+    store().reconcileCard(echo("cards", card(D)));
+    store().hydrateCards([card(D)]);
+    expect(moves.shown()).toEqual(B);
+    only(true);
+    expect(moves.shown()).toEqual(D);
+  });
+
+  it("gives way to a teammate's later place when the response comes last", () => {
+    const moves = cardMoves();
+    const only = moves.move(B);
+    store().reconcileCard(echo("cards", card(B)));
+    store().reconcileCard(echo("cards", card(D)));
+    only(true);
+    expect(moves.shown()).toEqual(D);
+    store().hydrateCards([card(D)]);
+    expect(moves.shown()).toEqual(D);
+  });
+
+  it("keeps our place when it was saved after a teammate's", () => {
+    const moves = cardMoves();
+    const only = moves.move(B);
+    store().reconcileCard(echo("cards", card(D)));
+    store().reconcileCard(echo("cards", card(B)));
+    only(true);
+    expect(moves.shown()).toEqual(B);
+  });
+
+  it("keeps a move made after a teammate's place was seen", () => {
+    const moves = cardMoves();
+    const first = moves.move(B);
+    store().reconcileCard(echo("cards", card(D)));
+    const second = moves.move(C);
+    first(true);
+    second(true);
+    expect(moves.shown()).toEqual(C);
+  });
+
+  it("does not take the late echo of an earlier save for a teammate's", () => {
+    const moves = cardMoves();
+    const first = moves.move(B);
+    const second = moves.move(C);
+    const third = moves.move(A);
+    first(true);
+    second(true);
+    store().reconcileCard(echo("cards", card(B)));
+    third(true);
+    expect(moves.shown()).toEqual(A);
+  });
+
+  it("does not bring back a deleted card", () => {
+    const moves = cardMoves();
+    const first = moves.move(B);
+    const second = moves.move(C);
+    store().hydrateCards([]);
+    expect(store().cards).toEqual([]);
+    first(true);
+    second(false);
+    expect(store().cards).toEqual([]);
+  });
+
+  it("sorts hydrated cards by the places shown", () => {
+    const other = { ...card({ columnId: "b", position: 1 }), id: "other" };
+    store().hydrateCards([card(A), other]);
+    const moves = cardMoves();
+    const only = moves.move({ columnId: "b", position: 2 });
+    store().hydrateCards([card(A), other]);
+    expect(store().cards.map((c) => c.id)).toEqual(["other", "card"]);
+    only(true);
   });
 
   it("starts afresh once nothing is pending", () => {
@@ -154,5 +276,28 @@ describe("overlapping column moves", () => {
     first(true);
     second(false);
     expect(moves.shown()).toBe(1);
+  });
+
+  it("stays at the second target while the first save comes back", () => {
+    const moves = columnMoves();
+    const first = moves.move(1);
+    const second = moves.move(2);
+    store().hydrateColumns([{ ...column(1), title: "Renamed" }]);
+    expect(moves.shown()).toBe(2);
+    expect(store().columns[0].title).toBe("Renamed");
+    store().reconcileColumn(echo("columns", column(1)));
+    expect(moves.shown()).toBe(2);
+    first(true);
+    second(true);
+    expect(moves.shown()).toBe(2);
+  });
+
+  it("gives way to a teammate's later place", () => {
+    const moves = columnMoves();
+    const only = moves.move(1);
+    store().reconcileColumn(echo("columns", column(1)));
+    store().reconcileColumn(echo("columns", column(7)));
+    only(true);
+    expect(moves.shown()).toBe(7);
   });
 });

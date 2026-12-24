@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
+import { createPendingPlaces } from "@/lib/board/pendingPlaces";
 import type { CardRow, ColumnRow } from "@/types";
 import {
   reconcileCardList,
@@ -12,9 +13,33 @@ import {
 // rule enforces this). Holds the flat lists for the current board so
 // drag-and-drop can apply optimistic updates immediately and revert the one
 // item whose DB write failed, and so Realtime events can be reconciled in
-// place. Server props are the source of truth after any mutation; the board
-// view hydrates this store during render whenever the props change.
+// place. Server data is the source of truth, except for the place of an item
+// whose move is still being saved. The board view hydrates this store during
+// render whenever its props change.
 export type CardPlace = { columnId: string; position: number };
+
+// Only a move adds to these, and moves are made in the browser, so on the server
+// they stay empty. Ids are unique across boards.
+export const cardPlaces = createPendingPlaces<CardPlace>(
+  (a, b) => a.columnId === b.columnId && a.position === b.position,
+);
+export const columnPositions = createPendingPlaces<number>((a, b) => a === b);
+
+// Every row the server sends goes through one of these two.
+function placeCard(card: CardRow): CardRow {
+  const { columnId, position } = cardPlaces.observe(card.id, {
+    columnId: card.column_id,
+    position: card.position,
+  });
+  return columnId === card.column_id && position === card.position
+    ? card
+    : { ...card, column_id: columnId, position };
+}
+
+function placeColumn(column: ColumnRow): ColumnRow {
+  const position = columnPositions.observe(column.id, column.position);
+  return position === column.position ? column : { ...column, position };
+}
 
 type BoardCardsState = {
   cards: CardRow[];
@@ -49,8 +74,9 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
   cards: [],
   columns: [],
 
-  hydrateCards: (cards) => set({ cards }),
-  hydrateColumns: (columns) => set({ columns }),
+  hydrateCards: (cards) => set({ cards: sortCards(cards.map(placeCard)) }),
+  hydrateColumns: (columns) =>
+    set({ columns: sortColumns(columns.map(placeColumn)) }),
 
   moveCardOptimistic: (cardId, columnId, position) =>
     set((state) => ({
@@ -104,7 +130,12 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
 
   reconcileCard: (payload) =>
     set((state) => ({
-      cards: reconcileCardList(state.cards, payload),
+      cards: reconcileCardList(
+        state.cards,
+        payload.eventType === "DELETE"
+          ? payload
+          : { ...payload, new: placeCard(payload.new) },
+      ),
     })),
 
   // Deleting a column cascades to its cards. Their own delete events can be
@@ -112,7 +143,12 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
   // here.
   reconcileColumn: (payload) =>
     set((state) => ({
-      columns: reconcileColumnList(state.columns, payload),
+      columns: reconcileColumnList(
+        state.columns,
+        payload.eventType === "DELETE"
+          ? payload
+          : { ...payload, new: placeColumn(payload.new) },
+      ),
       cards:
         payload.eventType === "DELETE"
           ? state.cards.filter((card) => card.column_id !== payload.old.id)

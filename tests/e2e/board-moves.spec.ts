@@ -109,14 +109,12 @@ test("a card just added takes drops, and so do the gap and the space around it",
   });
   const card = (title: string) => page.getByText(title, { exact: true });
 
-  // A second move of a card before the first is saved can briefly show it in its
-  // old place, so each save is left to finish.
+
+  // A copy of the dropped card glides into place, and cards measured before it
+  // has gone may still be moving themselves.
   async function dropOn(title: string, target: Locator) {
-    const saved = page.waitForResponse((response) =>
-      Boolean(response.request().headers()["next-action"]),
-    );
     await dragCardTo(page, title, target);
-    await (await saved).finished();
+    await expect(card(title)).toHaveCount(1);
   }
 
   // On the middle card.
@@ -138,9 +136,6 @@ test("a card just added takes drops, and so do the gap and the space around it",
   const above = (await card("One").locator("xpath=..").boundingBox())!;
   const below = (await card("Two").locator("xpath=..").boundingBox())!;
   const from = (await card("Mover").boundingBox())!;
-  const saved = page.waitForResponse((response) =>
-    Boolean(response.request().headers()["next-action"]),
-  );
   await page.mouse.move(from.x + 10, from.y + 5);
   await page.mouse.down();
   await page.mouse.move(
@@ -149,7 +144,7 @@ test("a card just added takes drops, and so do the gap and the space around it",
     { steps: 15 },
   );
   await page.mouse.up();
-  await (await saved).finished();
+  await expect(card("Mover")).toHaveCount(1);
   await expect(cardTitles(page, "To Do")).toHaveText(["One", "Mover", "Two"]);
 
   // On the form below the last card, and on the header.
@@ -292,6 +287,91 @@ test("a second move stays put while the first one saves", async ({ page }) => {
   expect(await cardTitles(page, "Done").allTextContents()).toEqual(["A", "B"]);
 
   await hold.releaseNext();
+});
+
+// Records every order the board shows from now on, one entry per change, so
+// that a place shown for only a moment is caught too.
+async function recordBoard(page: Page) {
+  await page.evaluate(() => {
+    const seen: string[] = [];
+    const read = () =>
+      [...document.querySelectorAll("h3, [data-card-list] p.text-sm")]
+        .map((element) => element.textContent)
+        .join(" ");
+    const note = () => {
+      const now = read();
+      if (now !== seen.at(-1)) seen.push(now);
+    };
+    note();
+    new MutationObserver(note).observe(document.body, {
+      childList: true,
+      subtree: true,
+      characterData: true,
+    });
+    Object.assign(window, { boardOrders: seen });
+  });
+  return () =>
+    page.evaluate(
+      () => (window as unknown as { boardOrders: string[] }).boardOrders,
+    );
+}
+
+// Releases one held save and gives its response and live event time to land.
+async function letSaveLand(
+  page: Page,
+  hold: Awaited<ReturnType<typeof holdServerActions>>,
+) {
+  const saved = page.waitForResponse((response) =>
+    Boolean(response.request().headers()["next-action"]),
+  );
+  await hold.releaseNext();
+  await (await saved).finished();
+  await page.waitForTimeout(1500);
+}
+
+test("a card moved twice never leaves the second column", async ({ page }) => {
+  await setUpBoard(page, ["To Do", "Doing", "Done"], { "To Do": ["A"] });
+  await page.reload();
+  await expect(page.locator('[data-realtime="SUBSCRIBED"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  const hold = await holdServerActions(page);
+
+  await chooseFromMenu(page, "A", "Move to Doing");
+  await chooseFromMenu(page, "A", "Move to Done");
+  await expect(cardTitles(page, "Done")).toHaveText(["A"]);
+  const orders = await recordBoard(page);
+
+  await letSaveLand(page, hold);
+  expect(await orders()).toEqual(["To Do Doing Done A"]);
+  await letSaveLand(page, hold);
+  expect(await orders()).toEqual(["To Do Doing Done A"]);
+
+  await page.reload();
+  await expect(cardTitles(page, "Done")).toHaveText(["A"]);
+});
+
+test("a column moved twice never leaves its second place", async ({ page }) => {
+  await setUpBoard(page, ["To Do", "Doing", "Done"]);
+  await page.reload();
+  await expect(page.locator('[data-realtime="SUBSCRIBED"]')).toBeVisible({
+    timeout: 15_000,
+  });
+  const hold = await holdServerActions(page);
+
+  await chooseFromMenu(page, "To Do", "Move right");
+  await chooseFromMenu(page, "To Do", "Move right");
+  const headings = page.getByRole("heading", { level: 3 });
+  await expect(headings).toHaveText(["Doing", "Done", "To Do"]);
+  const orders = await recordBoard(page);
+
+  await letSaveLand(page, hold);
+  expect(await orders()).toEqual(["Doing Done To Do"]);
+  await letSaveLand(page, hold);
+  expect(await orders()).toEqual(["Doing Done To Do"]);
+
+  await page.reload();
+  await expect(headings).toHaveText(["Doing", "Done", "To Do"]);
 });
 
 // The drag context numbers itself unless it is given an id, and the server's

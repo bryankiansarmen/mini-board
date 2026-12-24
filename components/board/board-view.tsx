@@ -114,18 +114,20 @@ export function BoardView({
   // A null sentinel (not useState(initialCards)) guarantees the first render
   // always resyncs: the previous value starts null, so the comparison fires on
   // mount and again whenever the server props actually change.
+  // What is shown is the store's list, not the props: a card whose move is still
+  // being saved stays where the user put it.
   if (initialCards !== prevCards) {
     setPrevCards(initialCards);
-    setCards(initialCards);
     hydrateCards(initialCards);
+    setCards(useBoardStore.getState().cards);
   }
 
   if (initialColumns !== prevInitial) {
     setPrevInitial(initialColumns);
-    setColumns(initialColumns);
     // Keep the store's columns slice in sync during the render-time resync so
     // Realtime reconciliation always starts from the server's column set.
     hydrateColumns(initialColumns);
+    setColumns(useBoardStore.getState().columns);
   }
 
   // The card being dragged, for the DragOverlay ghost.
