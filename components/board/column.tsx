@@ -24,11 +24,14 @@ export function Column({
   isFirst,
   isLast,
   cards,
+  totalCards,
+  filterActive,
   badgesByCard,
   members,
   onRequestDelete,
   onOpenDetail,
   onDeletingCard,
+  onRenamingCard,
   onMoveCard,
   onReorderCard,
   onMoveColumnLeft,
@@ -38,12 +41,17 @@ export function Column({
   columns: ColumnRow[];
   isFirst: boolean;
   isLast: boolean;
+  // The cards to show, which a filter can make fewer than the column holds.
   cards: CardRow[];
+  totalCards: number;
+  filterActive: boolean;
   badgesByCard: Record<string, CardBadges>;
   members: MemberListItem[];
   onRequestDelete: (columnId: string) => void;
   onOpenDetail: (cardId: string) => void;
   onDeletingCard: (cardId: string, deleting: boolean) => void;
+  // Must keep its identity between renders.
+  onRenamingCard: (cardId: string, renaming: boolean) => void;
   onMoveCard: (cardId: string, targetColumnId: string) => void;
   onReorderCard: (cardId: string, direction: "up" | "down") => void;
   onMoveColumnLeft: () => void;
@@ -75,7 +83,8 @@ export function Column({
   });
 
   // The form stays below the list, so a card added from it can land out of
-  // sight. The flag keeps other changes from moving the list.
+  // sight. The flag keeps other changes from moving the list. The total also
+  // changes when a filter hides the new card, which uses the flag up.
   const listEndRef = useRef<HTMLDivElement>(null);
   const revealNewCard = useRef(false);
   const lastCardId = cards.at(-1)?.id;
@@ -84,7 +93,7 @@ export function Column({
     if (!revealNewCard.current) return;
     revealNewCard.current = false;
     listEndRef.current?.scrollIntoView({ block: "nearest" });
-  }, [lastCardId]);
+  }, [lastCardId, totalCards]);
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -196,7 +205,7 @@ export function Column({
                 {column.title}
               </h3>
               <span className="shrink-0 rounded bg-[var(--color-surface-raised)] px-1.5 py-0.5 text-xs text-[var(--color-text-secondary)]">
-                {cards.length}
+                {filterActive ? `${cards.length} of ${totalCards}` : totalCards}
               </span>
             </>
           )}
@@ -265,7 +274,7 @@ export function Column({
         {cards.length === 0 ? (
           <div className="flex h-32 items-center justify-center rounded-md border-2 border-dashed border-[var(--color-border)]">
             <p className="px-2 text-center text-xs text-[var(--color-text-secondary)]">
-              Drop cards here
+              {filterActive ? "No matching cards" : "Drop cards here"}
             </p>
           </div>
         ) : (
@@ -279,14 +288,16 @@ export function Column({
                   key={card.id}
                   card={card}
                   badges={badgesByCard[card.id]}
-                  isFirst={index === 0}
-                  isLast={index === cards.length - 1}
+                  // The neighbor to move past may be hidden by the filter.
+                  canMoveUp={!filterActive && index > 0}
+                  canMoveDown={!filterActive && index < cards.length - 1}
                   columns={columns}
                   members={members}
                   onRequestDelete={(cardId) =>
                     setCardToDelete(cards.find((c) => c.id === cardId) ?? null)
                   }
                   onOpenDetail={onOpenDetail}
+                  onRenaming={onRenamingCard}
                   onMoveCard={onMoveCard}
                   onReorderCard={onReorderCard}
                 />

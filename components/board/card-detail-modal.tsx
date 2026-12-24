@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import FocusTrap from "focus-trap-react";
 import type { CardRow, MemberListItem } from "@/types";
+import { CLEAR_FILTERS_ID } from "@/components/board/card-filter";
 import { TitleField } from "@/components/board/card-detail/title-field";
 import { DescriptionField } from "@/components/board/card-detail/description-field";
 import { DueDateField } from "@/components/board/card-detail/due-date-field";
@@ -60,6 +61,11 @@ export function CardDetailModal({
         // Escape is handled above; the trap would release focus on its own.
         escapeDeactivates: false,
         returnFocusOnDeactivate: true,
+        // An edit made here can leave the card hidden by the filter.
+        setReturnFocus: (opener: HTMLElement | SVGElement) =>
+          opener.isConnected
+            ? opener
+            : (document.getElementById(CLEAR_FILTERS_ID) ?? opener),
         initialFocus: "#card-detail-close-button",
       }}
     >

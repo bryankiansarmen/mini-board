@@ -12,6 +12,8 @@ MVP scope:
 - Workspace creation and membership via shareable invite code
 - Board, column, and card CRUD
 - Drag-and-drop reordering within and across columns with optimistic updates and fractional position re-normalization
+- Board renaming and reordering from each board's menu
+- Card filters by text, assignee, and due date, set per person and reset on reload
 - Real-time synchronization via Postgres Changes subscriptions
 - Card detail modal: title, description, due date, assignee, labels, comments, and checklist items
 - Per-board activity log tracking card and column actions with live updates
@@ -103,14 +105,16 @@ app/
     invites/                → invite code generation & redemption (Route Handlers)
     members/                → member management & removal (Route Handlers)
 components/
-  board/                    → Column, Card, CardDetailModal, PresenceStack, ActivityFeed, CardMenu, ColumnMenu
+  board/                    → Column, Card, CardDetailModal, PresenceStack, ActivityFeed, BoardToolbar, CardFilter
   workspace/                → MemberList, InviteButton, CreateWorkspaceForm, JoinWorkspaceForm
+  ui/                       → shared ActionMenu, ConfirmDialog, ErrorState, SkeletonRows
+  app-header.tsx            → header of every signed-in page
   theme-toggle.tsx          → dark mode theme toggle component
 lib/
   activity/                 → activity logging service & message formatters
   checklist/                → checklist service & server actions
   comments/                 → comment service & server actions
-  cards/                    → card service, date utilities, position calculations & server actions
+  cards/                    → card service, date utilities, filtering, position calculations & server actions
   columns/                  → column actions & position calculations
   members/                  → member management service
   shared/                   → position drift detection & re-normalization helpers
@@ -119,7 +123,7 @@ lib/
   supabase/                 → client, server, & service-role Supabase client factories
   store/                    → Zustand slice (board state & optimistic moves)
 tests/
-  unit/                     → unit test suites (store, dates, position, drift, formatting, codes)
+  unit/                     → unit test suites (store, dates, filtering, position, drift, formatting, codes)
   integration/              → database integration test suites with RLS negative coverage
   e2e/                      → Playwright end-to-end browser test suites
 types/                      → domain types mirroring Supabase schema

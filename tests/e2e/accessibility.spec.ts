@@ -101,6 +101,19 @@ test.describe("Accessibility Pass (axe-core & keyboard nav)", () => {
       expect(await seriousViolations(page)).toEqual([]);
     });
 
+    test(`a filtered board has no critical or serious WCAG violations in ${theme.scheme} mode`, async ({
+      page,
+    }) => {
+      await page.emulateMedia({ colorScheme: theme.scheme });
+      await setupBoard(page, `filter-${theme.scheme}`);
+      await page.getByLabel("Search cards").fill("accessible");
+      await expect(page.getByText("No matching cards")).toBeVisible();
+      await expect(page.getByText("Showing 1 of 1 cards")).toBeVisible();
+
+      await expectTheme(page, theme);
+      expect(await seriousViolations(page)).toEqual([]);
+    });
+
     test(`card detail modal has no critical or serious WCAG violations in ${theme.scheme} mode`, async ({
       page,
     }) => {

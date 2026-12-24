@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { updateCard } from "@/lib/cards/actions";
@@ -23,23 +23,25 @@ import type {
 export function Card({
   card,
   badges,
-  isFirst,
-  isLast,
+  canMoveUp,
+  canMoveDown,
   columns,
   members,
   onRequestDelete,
   onOpenDetail,
+  onRenaming,
   onMoveCard,
   onReorderCard,
 }: {
   card: CardRow;
   badges: CardBadges | undefined;
-  isFirst: boolean;
-  isLast: boolean;
+  canMoveUp: boolean;
+  canMoveDown: boolean;
   columns: ColumnRow[];
   members: MemberListItem[];
   onRequestDelete: (cardId: string) => void;
   onOpenDetail: (cardId: string) => void;
+  onRenaming: (cardId: string, renaming: boolean) => void;
   onMoveCard: (cardId: string, targetColumnId: string) => void;
   onReorderCard: (cardId: string, direction: "up" | "down") => void;
 }) {
@@ -47,6 +49,12 @@ export function Card({
   const [title, setTitle] = useState(card.title);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+
+  useEffect(() => {
+    if (!editing) return;
+    onRenaming(card.id, true);
+    return () => onRenaming(card.id, false);
+  }, [editing, card.id, onRenaming]);
 
   const {
     listeners,
@@ -89,12 +97,12 @@ export function Card({
     { label: "Rename", onSelect: startEditing },
     {
       label: "Move up",
-      disabled: isFirst,
+      disabled: !canMoveUp,
       onSelect: () => onReorderCard(card.id, "up"),
     },
     {
       label: "Move down",
-      disabled: isLast,
+      disabled: !canMoveDown,
       onSelect: () => onReorderCard(card.id, "down"),
     },
     ...columns.map((column) => {

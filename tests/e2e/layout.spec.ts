@@ -58,6 +58,31 @@ test("the board starts near the top of the page", async ({ page }) => {
 
   const box = (await column(page, "To Do").boundingBox())!;
   expect(box.y).toBeLessThan(180);
+
+  await page.getByLabel("Search cards").fill("a");
+  await expect(
+    page.getByRole("button", { name: "Clear filters" }),
+  ).toBeVisible();
+  expect((await column(page, "To Do").boundingBox())!.y).toBe(box.y);
+});
+
+test("the filters fit a narrow screen", async ({ page }) => {
+  await setUpBoard(page, ["To Do"], { "To Do": ["One"] });
+  await page.setViewportSize({ width: 375, height: 667 });
+  await page.getByLabel("Search cards").fill("nothing like this");
+
+  const filters = page.getByRole("search", { name: "Filter cards" });
+  for (const control of [
+    filters.getByLabel("Search cards"),
+    filters.getByLabel("Assignee"),
+    filters.getByLabel("Due"),
+    page.getByRole("button", { name: "Clear filters" }),
+    page.getByRole("button", { name: "Activity" }),
+    column(page, "To Do").getByText("No matching cards"),
+  ]) {
+    await expect(control).toBeInViewport({ ratio: 1 });
+  }
+  expect(await pageOverflow(page)).toEqual({ x: 0, y: 0 });
 });
 
 test("a long column scrolls on its own and still takes drops", async ({

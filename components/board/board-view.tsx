@@ -36,11 +36,20 @@ import {
   calculatePositionAt,
   neighborColumnMove,
 } from "@/lib/columns/position";
+import { todayIso } from "@/lib/cards/dates";
+import {
+  EMPTY_FILTER,
+  clearFormerAssignees,
+  filterCards,
+  isFilterActive,
+  type CardFilter as Filter,
+} from "@/lib/cards/filter";
 import { computeCardMove, neighborMove } from "@/lib/cards/position";
 import { useBoardMoves } from "@/lib/board/useBoardMoves";
 import { useBoardRealtime } from "@/lib/realtime/useBoardRealtime";
 import { useBoardPresence } from "@/lib/realtime/useBoardPresence";
 import { BoardToolbar } from "@/components/board/board-toolbar";
+import { CardFilter } from "@/components/board/card-filter";
 import { CreateColumnForm } from "@/components/board/create-column-form";
 import { useBoardStore } from "@/lib/store/board";
 import type {
@@ -50,6 +59,14 @@ import type {
   MemberListItem,
   ActivityLogRow,
 } from "@/types";
+
+function groupByColumn(cards: CardRow[]) {
+  const groups: Record<string, CardRow[]> = {};
+  for (const card of cards) {
+    (groups[card.column_id] ??= []).push(card);
+  }
+  return groups;
+}
 
 export function BoardView({
   boardId,
@@ -176,13 +193,52 @@ export function BoardView({
     }
   }
 
-  const cardsByColumn = cards.reduce<Record<string, CardRow[]>>((acc, card) => {
-    if (!acc[card.column_id]) {
-      acc[card.column_id] = [];
-    }
-    acc[card.column_id].push(card);
-    return acc;
-  }, {});
+  const [filter, setFilter] = useState<Filter>(EMPTY_FILTER);
+
+  // Cards being renamed in place. They stay on the board whatever the filter
+  // says, because hiding one would throw away what is typed in it.
+  const [renamingIds, setRenamingIds] = useState<ReadonlySet<string>>(
+    () => new Set(),
+  );
+  const handleRenamingCard = useCallback(
+    (cardId: string, renaming: boolean) => {
+      setRenamingIds((current) => {
+        const next = new Set(current);
+        if (renaming) next.add(cardId);
+        else next.delete(cardId);
+        return next;
+      });
+    },
+    [],
+  );
+
+  const memberIds = new Set([
+    currentUserId,
+    ...members.map((member) => member.user_id),
+  ]);
+  // Someone who leaves also leaves the assignee options, so filtering by them
+  // stops.
+  const appliedFilter =
+    filter.assignee === null ||
+    filter.assignee === "unassigned" ||
+    memberIds.has(filter.assignee)
+      ? filter
+      : { ...filter, assignee: null };
+  const filterActive = isFilterActive(appliedFilter);
+  const matchingIds = new Set(
+    filterCards(
+      clearFormerAssignees(cards, memberIds),
+      appliedFilter,
+      todayIso(),
+    ).map((card) => card.id),
+  );
+  const visibleCards = cards.filter(
+    (card) => matchingIds.has(card.id) || renamingIds.has(card.id),
+  );
+
+  // Only what the columns show is filtered. Moves and deletes act on all cards.
+  const cardsByColumn = groupByColumn(cards);
+  const visibleByColumn = groupByColumn(visibleCards);
 
   const columnIds = columns.map((c) => c.id);
 
@@ -281,6 +337,12 @@ export function BoardView({
     }
 
     if (!targetColumnId) return;
+
+    // Away from any card, a drop goes to the end of the column. For the last
+    // card on screen that would only pass cards the filter hides, a change
+    // nobody could see.
+    const lastVisible = visibleByColumn[targetColumnId]?.at(-1);
+    if (!overCardId && lastVisible?.id === active.id) return;
 
     const move = computeCardMove(
       cards,
@@ -398,7 +460,16 @@ export function BoardView({
           presenceList={presenceList}
           showActivity={showActivity}
           onToggleActivity={() => setShowActivity(!showActivity)}
-        />
+        >
+          <CardFilter
+            filter={appliedFilter}
+            members={members}
+            currentUserId={currentUserId}
+            shownCount={visibleCards.length}
+            totalCount={cards.length}
+            onChange={setFilter}
+          />
+        </BoardToolbar>
 
         <SortableContext
           items={columnIds}
@@ -415,7 +486,9 @@ export function BoardView({
                 columns={columns}
                 isFirst={idx === 0}
                 isLast={idx === columns.length - 1}
-                cards={cardsByColumn[column.id] ?? []}
+                cards={visibleByColumn[column.id] ?? []}
+                totalCards={cardsByColumn[column.id]?.length ?? 0}
+                filterActive={filterActive}
                 badgesByCard={badgesByCard}
                 members={members}
                 onRequestDelete={() => setPendingDelete(column)}
@@ -423,6 +496,7 @@ export function BoardView({
                 onDeletingCard={(cardId, deleting) =>
                   markDeleting([cardId], deleting)
                 }
+                onRenamingCard={handleRenamingCard}
                 onMoveCard={handleMoveCard}
                 onReorderCard={handleReorderCard}
                 onMoveColumnLeft={() => handleMoveColumn(column.id, "left")}

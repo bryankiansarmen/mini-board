@@ -92,6 +92,20 @@ describe("computeCardMove", () => {
     expect(computeCardMove(cards, "b", "c1", "c")).toEqual({ columnId: "c1", position: 3 });
     expect(computeCardMove(cards, "a", "c1", "b")).toEqual({ columnId: "c1", position: 1.5 });
   });
+
+  // With b hidden by a filter, a and c look like neighbors.
+  it("lands directly next to the target when a hidden card is nearby", () => {
+    const cards = [
+      card("a", "col-2", 0),
+      card("b", "col-2", 1),
+      card("c", "col-2", 2),
+      card("x", "col-1", 0),
+    ];
+    expect(computeCardMove(cards, "x", "col-2", "c")).toEqual({
+      columnId: "col-2",
+      position: 1.5,
+    });
+  });
 });
 
 describe("neighborMove", () => {
