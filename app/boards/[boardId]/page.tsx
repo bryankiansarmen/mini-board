@@ -52,7 +52,15 @@ export default async function BoardPage({
     notFound();
   }
 
-  const { board, workspace, columns, cards, members, activities } = loaded;
+  const {
+    board,
+    workspace,
+    columns,
+    cards,
+    badgesByCard,
+    members,
+    activities,
+  } = loaded;
 
   return (
     <KeepLastGood key={boardId} failed={false}>
@@ -92,6 +100,7 @@ export default async function BoardPage({
               boardId={board.id}
               columns={columns}
               cards={cards}
+              badgesByCard={badgesByCard}
               members={members}
               activities={activities}
               currentUserId={user.id}

@@ -7,10 +7,16 @@ import { CSS } from "@dnd-kit/utilities";
 import { renameColumn } from "@/lib/columns/actions";
 import { deleteCard } from "@/lib/cards/actions";
 import { Card } from "@/components/board/card";
-import { ColumnMenu } from "@/components/board/column-menu";
 import { CreateCardForm } from "@/components/board/create-card-form";
+import { SAVE_FAILED } from "@/components/board/card-detail/thread-error";
+import { ActionMenu } from "@/components/ui/action-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import type { ColumnRow, CardRow, MemberListItem } from "@/types";
+import type {
+  CardBadges,
+  CardRow,
+  ColumnRow,
+  MemberListItem,
+} from "@/types";
 
 export function Column({
   column,
@@ -18,11 +24,13 @@ export function Column({
   isFirst,
   isLast,
   cards,
+  badgesByCard,
   members,
   onRequestDelete,
   onOpenDetail,
   onDeletingCard,
   onMoveCard,
+  onReorderCard,
   onMoveColumnLeft,
   onMoveColumnRight,
 }: {
@@ -31,11 +39,13 @@ export function Column({
   isFirst: boolean;
   isLast: boolean;
   cards: CardRow[];
+  badgesByCard: Record<string, CardBadges>;
   members: MemberListItem[];
   onRequestDelete: (columnId: string) => void;
   onOpenDetail: (cardId: string) => void;
   onDeletingCard: (cardId: string, deleting: boolean) => void;
   onMoveCard: (cardId: string, targetColumnId: string) => void;
+  onReorderCard: (cardId: string, direction: "up" | "down") => void;
   onMoveColumnLeft: () => void;
   onMoveColumnRight: () => void;
 }) {
@@ -98,13 +108,17 @@ export function Column({
     startTransition(async () => {
       const formData = new FormData();
       formData.set("title", trimmed);
-      const result = await renameColumn(column.id, {}, formData);
-      if (result.error) {
-        setError(result.error);
-        return;
+      try {
+        const result = await renameColumn(column.id, {}, formData);
+        if (result.error) {
+          setError(result.error);
+          return;
+        }
+        setEditing(false);
+        setError(null);
+      } catch {
+        setError(SAVE_FAILED);
       }
-      setEditing(false);
-      setError(null);
     });
   }
 
@@ -177,20 +191,32 @@ export function Column({
         </div>
         {!editing && (
           <div className="flex items-center gap-0.5 shrink-0">
-            <ColumnMenu
-              columnId={column.id}
-              columnTitle={column.title}
-              isFirst={isFirst}
-              isLast={isLast}
-              onMoveLeft={onMoveColumnLeft}
-              onMoveRight={onMoveColumnRight}
-              onRequestDelete={onRequestDelete}
+            <ActionMenu
+              label={`Actions for ${column.title}`}
+              items={[
+                { label: "Rename", onSelect: startEditing },
+                {
+                  label: "Move left",
+                  disabled: isFirst,
+                  onSelect: onMoveColumnLeft,
+                },
+                {
+                  label: "Move right",
+                  disabled: isLast,
+                  onSelect: onMoveColumnRight,
+                },
+                {
+                  label: "Delete column",
+                  danger: true,
+                  onSelect: () => onRequestDelete(column.id),
+                },
+              ]}
             />
             <button
               type="button"
               aria-label={`Delete ${column.title}`}
               onClick={() => onRequestDelete(column.id)}
-              className="shrink-0 rounded p-1 text-[var(--color-text-secondary)] opacity-0 transition-opacity hover:text-[var(--color-danger)] focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-danger)] group-hover:opacity-100"
+              className="shrink-0 rounded p-1 text-[var(--color-text-secondary)] opacity-0 transition-opacity hover:text-[var(--color-danger)] focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-danger)] group-hover:opacity-100 [@media(hover:none)]:opacity-100"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"
@@ -235,10 +261,13 @@ export function Column({
             strategy={verticalListSortingStrategy}
           >
             <div className="space-y-2">
-              {cards.map((card) => (
+              {cards.map((card, index) => (
                 <Card
                   key={card.id}
                   card={card}
+                  badges={badgesByCard[card.id]}
+                  isFirst={index === 0}
+                  isLast={index === cards.length - 1}
                   columns={columns}
                   members={members}
                   onRequestDelete={(cardId) =>
@@ -246,6 +275,7 @@ export function Column({
                   }
                   onOpenDetail={onOpenDetail}
                   onMoveCard={onMoveCard}
+                  onReorderCard={onReorderCard}
                 />
               ))}
             </div>

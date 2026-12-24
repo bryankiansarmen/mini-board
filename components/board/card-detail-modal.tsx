@@ -52,7 +52,11 @@ export function CardDetailModal({
       <div
         className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4"
         style={{ backgroundColor: "var(--color-overlay)" }}
-        onClick={onClose}
+        onClick={(event) => {
+          // A double-click on a card opens it with the first click, and the
+          // second one lands here.
+          if (event.detail < 2) onClose();
+        }}
       >
         <div
           role="dialog"

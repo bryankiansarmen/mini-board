@@ -165,8 +165,8 @@ export function cardTitles(page: Page, heading: string): Locator {
   return column(page, heading).locator("p.text-sm");
 }
 
-// Explicit mouse gestures rather than dragTo so dnd-kit's PointerSensor sees
-// the intermediate pointermove steps.
+// Explicit mouse gestures rather than dragTo so dnd-kit's MouseSensor sees
+// the intermediate mousemove steps.
 export async function dragCardTo(
   page: Page,
   cardTitle: string,

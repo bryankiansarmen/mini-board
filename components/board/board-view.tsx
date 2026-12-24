@@ -12,7 +12,7 @@ import {
   DndContext,
   DragOverlay,
   KeyboardSensor,
-  PointerSensor,
+  MouseSensor,
   TouchSensor,
   closestCenter,
   useSensor,
@@ -33,7 +33,7 @@ import { ActivityFeed } from "@/components/board/activity-feed";
 import { ConnectionBanner } from "@/components/board/connection-banner";
 import { deleteColumn } from "@/lib/columns/actions";
 import { calculatePositionAt } from "@/lib/columns/position";
-import { computeCardMove } from "@/lib/cards/position";
+import { computeCardMove, neighborMove } from "@/lib/cards/position";
 import { useBoardMoves } from "@/lib/board/useBoardMoves";
 import { useBoardRealtime } from "@/lib/realtime/useBoardRealtime";
 import { useBoardPresence } from "@/lib/realtime/useBoardPresence";
@@ -41,6 +41,7 @@ import { PresenceStack } from "@/components/board/presence-stack";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useBoardStore } from "@/lib/store/board";
 import type {
+  CardBadges,
   ColumnRow,
   CardRow,
   MemberListItem,
@@ -51,6 +52,7 @@ export function BoardView({
   boardId,
   columns: initialColumns,
   cards: initialCards,
+  badgesByCard,
   members,
   activities: initialActivities,
   currentUserId,
@@ -59,6 +61,7 @@ export function BoardView({
   boardId: string;
   columns: ColumnRow[];
   cards: CardRow[];
+  badgesByCard: Record<string, CardBadges>;
   members: MemberListItem[];
   activities: ActivityLogRow[];
   currentUserId: string;
@@ -210,11 +213,12 @@ export function BoardView({
   });
 
   // distance: 5 keeps plain clicks and double-clicks working on the card and
-  // column header (rename, delete) while still starting a drag once the
-  // pointer actually moves. TouchSensor uses a 250ms long-press so dragging
-  // doesn't fight vertical scroll on mobile (the design breakpoint note).
+  // column header while still starting a drag once the mouse actually moves.
+  // TouchSensor uses a 250ms long-press so dragging doesn't fight vertical
+  // scroll on mobile. The mouse has its own sensor because a pointer sensor
+  // also reacts to touch, where any short swipe would start a drag.
   const sensors = useSensors(
-    useSensor(PointerSensor, { activationConstraint: { distance: 5 } }),
+    useSensor(MouseSensor, { activationConstraint: { distance: 5 } }),
     useSensor(TouchSensor, {
       activationConstraint: {
         delay: 250,
@@ -338,6 +342,15 @@ export function BoardView({
     });
   }
 
+  function handleReorderCard(cardId: string, direction: "up" | "down") {
+    const place = neighborMove(
+      useBoardStore.getState().cards,
+      cardId,
+      direction,
+    );
+    if (place) void moveCardTo(cardId, place);
+  }
+
   function handleMoveColumn(columnId: string, direction: "left" | "right") {
     const { columns } = useBoardStore.getState();
     const currentIndex = columns.findIndex((c) => c.id === columnId);
@@ -404,6 +417,7 @@ export function BoardView({
                   isFirst={idx === 0}
                   isLast={idx === columns.length - 1}
                   cards={cardsByColumn[column.id] ?? []}
+                  badgesByCard={badgesByCard}
                   members={members}
                   onRequestDelete={() => setPendingDelete(column)}
                   onOpenDetail={setDetailCardId}
@@ -411,6 +425,7 @@ export function BoardView({
                     markDeleting([cardId], deleting)
                   }
                   onMoveCard={handleMoveCard}
+                  onReorderCard={handleReorderCard}
                   onMoveColumnLeft={() => handleMoveColumn(column.id, "left")}
                   onMoveColumnRight={() => handleMoveColumn(column.id, "right")}
                 />

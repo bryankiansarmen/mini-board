@@ -4,6 +4,7 @@ import {
   type Positioned,
 } from "@/lib/columns/position";
 import { sortCards } from "@/lib/realtime/reconcile";
+import type { CardPlace } from "@/lib/store/board";
 
 // Card drag-and-drop position logic. `position` is a float; dropping a card
 // inserts a fractional value between its new neighbors instead of shifting
@@ -77,4 +78,39 @@ export function computeCardMove(
     columnId: targetColumnId,
     position: calculateCardPosition(dest, targetIndex),
   };
+}
+
+// The place that moves a card one step up or down its column, or null at the
+// end of the column. Cards with equal positions are ordered by id, and a gap can
+// be too small to divide, so the nearest slot does not always change the order.
+// In that case the next slot that does is used.
+export function neighborMove(
+  cards: CardRow[],
+  cardId: string,
+  direction: "up" | "down",
+): CardPlace | null {
+  const card = cards.find((c) => c.id === cardId);
+  if (!card) return null;
+
+  const column = sortCards(
+    cards.filter((c) => c.column_id === card.column_id),
+  );
+  const from = column.findIndex((c) => c.id === cardId);
+  const dest = column.filter((c) => c.id !== cardId);
+  const step = direction === "up" ? -1 : 1;
+
+  for (
+    let index = from + step;
+    index >= 0 && index <= dest.length;
+    index += step
+  ) {
+    const position = calculateCardPosition(dest, index);
+    const landed = sortCards([...dest, { ...card, position }]).findIndex(
+      (c) => c.id === cardId,
+    );
+    if (Math.sign(landed - from) === step) {
+      return { columnId: card.column_id, position };
+    }
+  }
+  return null;
 }

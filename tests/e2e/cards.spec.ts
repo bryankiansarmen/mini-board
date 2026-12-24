@@ -113,8 +113,8 @@ async function dragCardToColumn(
   cardTitle: string,
   targetHeading: string,
 ) {
-  // Explicit mouse gestures rather than dragTo so dnd-kit's PointerSensor
-  // sees the intermediate pointermove steps (same approach as columns.spec.ts).
+  // Explicit mouse gestures rather than dragTo so dnd-kit's MouseSensor
+  // sees the intermediate mousemove steps (same approach as columns.spec.ts).
   const card = page.getByText(cardTitle, { exact: true });
   const target = page.getByRole("heading", { level: 3, name: targetHeading });
   const cardBox = await card.boundingBox();
@@ -245,7 +245,7 @@ test("a failed card move rolls back and shows a toast", async ({
   await context.close();
 });
 
-test("card can be created, renamed on double-click, and deleted", async ({
+test("card can be created, renamed from its menu, and deleted", async ({
   browser,
 }) => {
   const context = await browser.newContext();
@@ -273,8 +273,9 @@ test("card can be created, renamed on double-click, and deleted", async ({
   // The column's count badge reflects the new card.
   await expect(page.getByText("Fix the bug", { exact: true })).toBeVisible();
 
-  // Rename on double-click.
-  await page.getByText("Fix the bug", { exact: true }).dblclick();
+  // Rename from the actions menu.
+  await page.getByRole("button", { name: "Actions for Fix the bug" }).click();
+  await page.getByRole("menuitem", { name: "Rename" }).click();
   const renameInput = page.getByLabel("Rename card");
   await expect(renameInput).toBeVisible();
   await renameInput.fill("Fix the critical bug");
@@ -362,8 +363,7 @@ test("card detail modal opens on a single click and closes via Escape, backdrop,
 
   const dialog = page.getByRole("dialog", { name: "Card details" });
 
-  // A single click opens the detail modal (delayed 250ms to distinguish a
-  // single click from a double-click rename).
+  // A single click opens the detail modal.
   await page.getByText("Modal Card", { exact: true }).click();
   await expect(dialog).toBeVisible();
   await expect(

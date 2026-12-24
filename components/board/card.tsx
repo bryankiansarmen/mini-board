@@ -1,33 +1,52 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { updateCard } from "@/lib/cards/actions";
-import { AssigneeAvatar, DueDateChip, LabelBadge } from "@/components/board/card-meta";
-import { CardMenu } from "@/components/board/card-menu";
-import type { CardRow, ColumnRow, MemberListItem } from "@/types";
+import {
+  AssigneeAvatar,
+  ChecklistBadge,
+  CommentsBadge,
+  DueDateChip,
+  LabelBadge,
+} from "@/components/board/card-meta";
+import { SAVE_FAILED } from "@/components/board/card-detail/thread-error";
+import { ActionMenu } from "@/components/ui/action-menu";
+import type {
+  CardBadges,
+  CardRow,
+  ColumnRow,
+  MemberListItem,
+} from "@/types";
 
 export function Card({
   card,
+  badges,
+  isFirst,
+  isLast,
   columns,
   members,
   onRequestDelete,
   onOpenDetail,
   onMoveCard,
+  onReorderCard,
 }: {
   card: CardRow;
+  badges: CardBadges | undefined;
+  isFirst: boolean;
+  isLast: boolean;
   columns: ColumnRow[];
   members: MemberListItem[];
   onRequestDelete: (cardId: string) => void;
   onOpenDetail: (cardId: string) => void;
   onMoveCard: (cardId: string, targetColumnId: string) => void;
+  onReorderCard: (cardId: string, direction: "up" | "down") => void;
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(card.title);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const openTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const {
     listeners,
@@ -55,23 +74,45 @@ export function Card({
     (member) => member.user_id === card.assignee_id,
   );
 
-  function handleClick() {
-    // A single click opens the card detail modal; a double-click renames.
-    // Delay the open briefly and cancel it when a second click arrives (the
-    // same pattern the board cards use for navigate-vs-rename).
-    if (openTimer.current) {
-      clearTimeout(openTimer.current);
-    }
-    openTimer.current = setTimeout(() => {
-      onOpenDetail(card.id);
-    }, 250);
-  }
+  const labels = card.labels ?? [];
+  const hasChecklist = (badges?.checklistTotal ?? 0) > 0;
+  const hasComments = (badges?.commentCount ?? 0) > 0;
+  const hasMeta =
+    labels.length > 0 ||
+    card.due_date ||
+    card.assignee_id ||
+    hasChecklist ||
+    hasComments;
+
+  const menuItems = [
+    { label: "Open details", onSelect: () => onOpenDetail(card.id) },
+    { label: "Rename", onSelect: startEditing },
+    {
+      label: "Move up",
+      disabled: isFirst,
+      onSelect: () => onReorderCard(card.id, "up"),
+    },
+    {
+      label: "Move down",
+      disabled: isLast,
+      onSelect: () => onReorderCard(card.id, "down"),
+    },
+    ...columns.map((column) => {
+      const isCurrent = column.id === card.column_id;
+      return {
+        label: `Move to ${column.title}${isCurrent ? " (current)" : ""}`,
+        disabled: isCurrent,
+        onSelect: () => onMoveCard(card.id, column.id),
+      };
+    }),
+    {
+      label: "Delete card",
+      danger: true,
+      onSelect: () => onRequestDelete(card.id),
+    },
+  ];
 
   function startEditing() {
-    if (openTimer.current) {
-      clearTimeout(openTimer.current);
-      openTimer.current = null;
-    }
     setTitle(card.title);
     setError(null);
     setEditing(true);
@@ -93,13 +134,17 @@ export function Card({
     startTransition(async () => {
       const formData = new FormData();
       formData.set("title", trimmed);
-      const result = await updateCard(card.id, {}, formData);
-      if (result.error) {
-        setError(result.error);
-        return;
+      try {
+        const result = await updateCard(card.id, {}, formData);
+        if (result.error) {
+          setError(result.error);
+          return;
+        }
+        setEditing(false);
+        setError(null);
+      } catch {
+        setError(SAVE_FAILED);
       }
-      setEditing(false);
-      setError(null);
     });
   }
 
@@ -109,7 +154,7 @@ export function Card({
       style={style}
       tabIndex={editing ? -1 : 0}
       {...handleProps}
-      onClick={!editing ? handleClick : undefined}
+      onClick={!editing ? () => onOpenDetail(card.id) : undefined}
       onKeyDown={
         !editing
           ? (event) => {
@@ -124,7 +169,6 @@ export function Card({
           : undefined
       }
       className="group relative cursor-grab rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] p-2.5 pr-14 transition-colors hover:border-[var(--color-border)] hover:bg-[var(--color-surface-raised)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] active:cursor-grabbing"
-      onDoubleClick={!editing ? startEditing : undefined}
     >
       {editing ? (
         <div className="space-y-1">
@@ -157,43 +201,43 @@ export function Card({
             {card.title}
           </p>
 
-          {(card.labels ?? []).length > 0 ||
-          card.due_date ||
-          card.assignee_id ? (
+          {hasMeta ? (
             <div className="mt-1.5 flex flex-wrap items-center gap-1">
-              {(card.labels ?? []).slice(0, 3).map((label) => (
+              {labels.slice(0, 3).map((label) => (
                 <LabelBadge key={label} label={label} />
               ))}
-              {(card.labels ?? []).length > 3 && (
+              {labels.length > 3 && (
                 <span className="text-xs text-[var(--color-text-secondary)]">
-                  +{(card.labels ?? []).length - 3}
+                  +{labels.length - 3}
                 </span>
               )}
               {card.due_date && <DueDateChip dueDate={card.due_date} />}
+              {badges && hasChecklist && (
+                <ChecklistBadge
+                  done={badges.checklistDone}
+                  total={badges.checklistTotal}
+                />
+              )}
+              {badges && hasComments && (
+                <CommentsBadge count={badges.commentCount} />
+              )}
               {assignee?.email && <AssigneeAvatar email={assignee.email} />}
             </div>
           ) : null}
 
           <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
-            <CardMenu
-              cardId={card.id}
-              cardTitle={card.title}
-              currentColumnId={card.column_id}
-              columns={columns}
-              onMoveCard={onMoveCard}
-              onOpenDetail={onOpenDetail}
-              onRequestDelete={onRequestDelete}
-            />
+            <ActionMenu label={`Actions for ${card.title}`} items={menuItems} />
 
             <button
               type="button"
               aria-label={`Delete ${card.title}`}
-              onPointerDown={(event) => event.stopPropagation()}
+              onMouseDown={(event) => event.stopPropagation()}
+              onTouchStart={(event) => event.stopPropagation()}
               onClick={(event) => {
                 event.stopPropagation();
                 onRequestDelete(card.id);
               }}
-              className="rounded p-1 text-[var(--color-text-secondary)] opacity-0 transition-opacity hover:text-[var(--color-danger)] focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-danger)] group-hover:opacity-100"
+              className="rounded p-1 text-[var(--color-text-secondary)] opacity-0 transition-opacity hover:text-[var(--color-danger)] focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-danger)] group-hover:opacity-100 [@media(hover:none)]:opacity-100"
             >
               <svg
                 xmlns="http://www.w3.org/2000/svg"

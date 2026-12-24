@@ -177,7 +177,7 @@ test("one card rename makes one server request", async ({ page }) => {
   await setUpBoard(page, ["To Do"], { "To Do": ["Draft"] });
 
   const requests = await boardRequestsDuring(page, async () => {
-    await page.getByText("Draft", { exact: true }).dblclick();
+    await chooseFromMenu(page, "Draft", "Rename");
     const input = page.getByRole("textbox", { name: "Rename card" });
     await input.fill("Final");
     await input.press("Enter");

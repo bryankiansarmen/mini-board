@@ -54,6 +54,71 @@ export function DueDateChip({ dueDate }: { dueDate: string }) {
   );
 }
 
+export function ChecklistBadge({
+  done,
+  total,
+}: {
+  done: number;
+  total: number;
+}) {
+  return (
+    <CountBadge
+      label={`${done} of ${total} checklist items done`}
+      text={`${done}/${total}`}
+    >
+      <path d="M9 11l3 3L22 4" />
+      <path d="M21 12v7a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11" />
+    </CountBadge>
+  );
+}
+
+export function CommentsBadge({ count }: { count: number }) {
+  return (
+    <CountBadge
+      label={`${count} comment${count === 1 ? "" : "s"}`}
+      text={String(count)}
+    >
+      <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+    </CountBadge>
+  );
+}
+
+// The number means nothing without its icon, so both are read out as one label.
+function CountBadge({
+  label,
+  text,
+  children,
+}: {
+  label: string;
+  text: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <span
+      role="img"
+      aria-label={label}
+      title={label}
+      className="inline-flex items-center gap-1 rounded bg-[var(--color-surface-raised)] px-1.5 py-0.5 text-xs font-medium text-[var(--color-text-primary)]"
+    >
+      <svg
+        xmlns="http://www.w3.org/2000/svg"
+        width="12"
+        height="12"
+        viewBox="0 0 24 24"
+        fill="none"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        aria-hidden="true"
+      >
+        {children}
+      </svg>
+      {text}
+    </span>
+  );
+}
+
 export function AssigneeAvatar({ email }: { email: string }) {
   return (
     <span

@@ -149,7 +149,8 @@ test("keeps the board when the render after a save fails", async ({
   const renamed = column(member, "To Do").getByText("Beta", { exact: true });
   const restore = breakBoardFor(email, boardId);
   try {
-    await member.getByText("Alpha", { exact: true }).dblclick();
+    await member.getByRole("button", { name: "Actions for Alpha" }).click();
+    await member.getByRole("menuitem", { name: "Rename" }).click();
     const input = member.getByRole("textbox", { name: "Rename card" });
     await input.fill("Beta");
     await input.press("Enter");

@@ -124,8 +124,8 @@ test("column can be dragged to reorder and the order survives a reload", async (
   await addColumn(page, "Done");
 
   // Drag "Doing" onto "To Do"; it should move to the front.
-  // Explicit mouse gestures rather than dragTo so dnd-kit's PointerSensor
-  // sees the intermediate pointermove steps.
+  // Explicit mouse gestures rather than dragTo so dnd-kit's MouseSensor
+  // sees the intermediate mousemove steps.
   const doing = page.getByRole("heading", { level: 3, name: "Doing" });
   const toDo = page.getByRole("heading", { level: 3, name: "To Do" });
   const doingBox = await doing.boundingBox();

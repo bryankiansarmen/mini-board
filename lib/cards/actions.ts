@@ -254,7 +254,9 @@ export async function renormalizeCardPositions(
     .from("cards")
     .select("id, position")
     .eq("column_id", columnId)
-    .order("position", { ascending: true });
+    .order("position", { ascending: true })
+    // Clients break ties by id, and re-spacing must keep the order they show.
+    .order("id");
 
   const positions = (cards ?? []).map((card) => card.position);
   if (!detectPositionDrift(positions)) {
