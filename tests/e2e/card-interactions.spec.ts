@@ -183,6 +183,32 @@ test("the menu closes on scroll, but not on the scroll that reached it", async (
 
   await page.mouse.wheel(0, -150);
   await expect(menu).toHaveCount(0);
+
+  // The wheel above lands on the menu's backdrop and scrolls nothing. These
+  // move the containers themselves, as the keyboard or a script would.
+  await trigger(page, "Six").click();
+  await expect(menu).toBeVisible();
+  const down = await list.evaluate((el) => {
+    const before = el.scrollTop;
+    el.scrollTop = before > 0 ? 0 : el.scrollHeight;
+    return { before, after: el.scrollTop };
+  });
+  expect(down.after).not.toBe(down.before);
+  await expect(menu).toHaveCount(0);
+
+  // Narrow enough for the column row to have somewhere to go.
+  await page.setViewportSize({ width: 500, height: 500 });
+  const row = page.locator("[data-realtime]");
+  await row.evaluate((el) => el.scrollTo(0, 0));
+  await trigger(page, "Six").click();
+  await expect(menu).toBeVisible();
+  const across = await row.evaluate((el) => {
+    const before = el.scrollLeft;
+    el.scrollLeft = before + 50;
+    return { before, after: el.scrollLeft };
+  });
+  expect(across.after).toBeGreaterThan(across.before);
+  await expect(menu).toHaveCount(0);
 });
 
 test("choosing Rename or Delete leaves focus where the action put it", async ({
