@@ -285,7 +285,9 @@ test("each comment names its author and when it was posted", async ({
   // The owner's board was loaded before the member joined.
   const { owner, member, ownerContext, memberContext } =
     await setupSharedBoard(browser, ["To Do"]);
-  await addCardTo(owner, "To Do", "Signed Card");
+  // The member adds the card: a save by the owner would reload the owner's
+  // member list by itself.
+  await addCardTo(member, "To Do", "Signed Card");
   const boardUrl = owner.url();
 
   const ownerDialog = owner.getByRole("dialog", { name: "Card details" });
@@ -374,6 +376,20 @@ test("a card with a long thread opens at its title, with Close in focus", async 
 
   await page.keyboard.press("Tab");
   await expect(title).toBeFocused();
+
+  // The fields are the next stop, so that the keyboard can scroll them.
+  const fields = dialog.getByRole("region", { name: "Card contents" });
+  await page.keyboard.press("Tab");
+  await expect(fields).toBeFocused();
+  expect(await fields.evaluate((el) => el.scrollTop)).toBe(0);
+  await page.keyboard.press("PageDown");
+  await expect
+    .poll(() => fields.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+  await page.getByText("Long Card", { exact: true }).click();
+  await expect(dialog.locator("time")).toHaveCount(30);
 
   for (const size of [
     { width: 1280, height: 720 },

@@ -111,7 +111,14 @@ export function CardDetailModal({
           </div>
 
           {/* Only the fields scroll, so the title and Close stay in view. */}
-          <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:pb-6">
+          {/* Focusable, so that the keyboard can scroll text that has no
+              control of its own. */}
+          <div
+            role="region"
+            aria-label="Card contents"
+            tabIndex={0}
+            className="min-h-0 space-y-5 overflow-y-auto overscroll-contain rounded-b-lg p-4 focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:-outline-offset-2 sm:px-6 sm:pb-6"
+          >
             <DescriptionField card={card} />
             <div className="grid gap-5 sm:grid-cols-2">
               <DueDateField card={card} />
