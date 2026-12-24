@@ -250,6 +250,72 @@ test("choosing Rename or Delete leaves focus where the action put it", async ({
   ).toBeFocused();
 });
 
+test("moving a card to another column takes the focus along", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do", "Done"], { "To Do": ["Draft"] });
+
+  await trigger(page, "Draft").focus();
+  await page.keyboard.press("Enter");
+  await page.keyboard.press("End");
+  await page.keyboard.press("ArrowUp");
+  await expect(menuItem(page, "Move to Done")).toBeFocused();
+  const saved = nextSave(page);
+  await page.keyboard.press("Enter");
+
+  await expect(cardTitles(page, "Done")).toHaveText(["Draft"]);
+  await expect(trigger(page, "Draft")).toBeFocused();
+  await (await saved).finished();
+  // A menu opened by the same key press gets time to show before the check.
+  await page.waitForTimeout(500);
+  await expect(page.getByRole("menu")).toHaveCount(0);
+  await expect(trigger(page, "Draft")).toBeFocused();
+});
+
+test("a rename ended by key returns to the menu, one ended by leaving does not", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do"], { "To Do": ["Draft"] });
+  const input = page.getByRole("textbox", { name: "Rename card" });
+  const rename = async (title: string) => {
+    await trigger(page, title).click();
+    await menuItem(page, "Rename").click();
+  };
+  const expectOnTrigger = async (title: string) => {
+    await expect(input).toHaveCount(0);
+    await expect(trigger(page, title)).toBeFocused();
+    await page.waitForTimeout(500);
+    await expect(page.getByRole("menu")).toHaveCount(0);
+    await expect(trigger(page, title)).toBeFocused();
+  };
+
+  await rename("Draft");
+  await input.fill("Dropped");
+  await input.press("Escape");
+  await expectOnTrigger("Draft");
+
+  await rename("Draft");
+  await input.press("Enter");
+  await expectOnTrigger("Draft");
+
+  await rename("Draft");
+  await input.fill("Final");
+  await input.press("Enter");
+  await expectOnTrigger("Final");
+
+  // Refused by Enter first, so that only the leaving can count as the end.
+  await rename("Final");
+  await input.fill("");
+  await input.press("Enter");
+  await expect(column(page, "To Do").getByRole("alert")).toBeVisible();
+  await input.fill("Left");
+  await page.getByRole("heading", { level: 1 }).click();
+  await expect(cardTitles(page, "To Do")).toHaveText(["Left"]);
+  await expect(input).toHaveCount(0);
+  await page.waitForTimeout(500);
+  await expect(trigger(page, "Left")).not.toBeFocused();
+});
+
 test("a rename that cannot be saved keeps the text", async ({ page }) => {
   await setUpBoard(page, ["To Do"], { "To Do": ["Draft"] });
   await failServerActions(page);

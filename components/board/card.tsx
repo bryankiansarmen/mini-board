@@ -52,6 +52,18 @@ export function Card({
   const startTitle = useRef(card.title);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
+  const menuRef = useRef<HTMLDivElement>(null);
+  const refocusMenu = useRef(false);
+
+  // After Enter or Escape, keyboard users go back to the menu they renamed
+  // from, unless they have moved on in the meantime.
+  useEffect(() => {
+    if (editing || !refocusMenu.current) return;
+    refocusMenu.current = false;
+    if (document.activeElement === document.body) {
+      menuRef.current?.querySelector("button")?.focus();
+    }
+  }, [editing]);
 
   useEffect(() => {
     if (!editing) return;
@@ -167,6 +179,7 @@ export function Card({
   return (
     <div
       ref={setNodeRef}
+      data-card-id={card.id}
       style={style}
       tabIndex={editing ? -1 : 0}
       {...handleProps}
@@ -198,12 +211,20 @@ export function Card({
               event.stopPropagation();
               if (event.key === "Enter") {
                 if (event.nativeEvent.isComposing) return;
+                // Saving can move focus to the menu trigger before the key press
+                // ends, and the same Enter would then open the menu.
+                event.preventDefault();
+                refocusMenu.current = true;
                 submitRename();
               } else if (event.key === "Escape") {
+                refocusMenu.current = true;
                 cancelEditing();
               }
             }}
-            onBlur={submitRename}
+            onBlur={() => {
+              refocusMenu.current = false;
+              submitRename();
+            }}
             className="w-full rounded-md border border-[var(--color-accent)] bg-[var(--color-surface)] px-2 py-1 text-sm text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus-ring)]"
           />
           {error && (
@@ -242,7 +263,10 @@ export function Card({
             </div>
           ) : null}
 
-          <div className="absolute right-1.5 top-1.5 flex items-center gap-0.5">
+          <div
+            ref={menuRef}
+            className="absolute right-1.5 top-1.5 flex items-center gap-0.5"
+          >
             <ActionMenu label={`Actions for ${card.title}`} items={menuItems} />
 
             <button

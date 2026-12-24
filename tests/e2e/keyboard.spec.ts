@@ -70,7 +70,7 @@ test("a card can be handled from login to delete by keyboard alone", async ({
   await expect(cardTitles(page, "Done")).toHaveText(["Old", "Two"]);
 
   const confirm = page.getByRole("dialog", { name: "Delete card?" });
-  await tabTo(page, actions);
+  await expect(actions).toBeFocused();
   await page.keyboard.press("Enter");
   await page.keyboard.press("End");
   await expect(item("Delete card")).toBeFocused();

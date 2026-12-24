@@ -4,6 +4,7 @@ import {
   useCallback,
   useEffect,
   useMemo,
+  useRef,
   useState,
   useTransition,
 } from "react";
@@ -388,11 +389,31 @@ export function BoardView({
     });
   }
 
+  // Set while a card chosen in its menu is on the way to another column. It is
+  // drawn anew there, which drops the focus its menu had.
+  const refocusMoved = useRef<{ cardId: string; columnId: string } | null>(
+    null,
+  );
+  useEffect(() => {
+    const moved = refocusMoved.current;
+    const card = moved && cards.find((c) => c.id === moved.cardId);
+    if (!card || card.column_id !== moved.columnId) return;
+    refocusMoved.current = null;
+    // Unless the user has moved on in the meantime.
+    if (document.activeElement !== document.body) return;
+    document
+      .querySelector<HTMLElement>(
+        `[data-card-id="${moved.cardId}"] [aria-haspopup="menu"]`,
+      )
+      ?.focus();
+  }, [cards]);
+
   function handleMoveCard(cardId: string, targetColumnId: string) {
     void moveCardTo(cardId, (cards) => {
       const card = cards.find((c) => c.id === cardId);
       if (!card || card.column_id === targetColumnId) return null;
 
+      refocusMoved.current = { cardId, columnId: targetColumnId };
       const targetCards = cards.filter((c) => c.column_id === targetColumnId);
       return {
         columnId: targetColumnId,
