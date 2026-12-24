@@ -1,94 +1,107 @@
 "use client";
 
-import { useRef, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState, useTransition } from "react";
+import Link from "next/link";
 import { renameBoard } from "@/lib/boards/actions";
+import { SAVE_FAILED } from "@/components/board/card-detail/thread-error";
+import { ActionMenu } from "@/components/ui/action-menu";
 import type { BoardRow } from "@/types";
 
 export function BoardCard({
   board,
   canManage,
+  isFirst,
+  isLast,
+  onMove,
   onRequestDelete,
 }: {
   board: BoardRow;
   canManage: boolean;
+  isFirst: boolean;
+  isLast: boolean;
+  onMove: (step: 1 | -1) => void;
   onRequestDelete: (boardId: string) => void;
 }) {
-  const router = useRouter();
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(board.title);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
-  const navigateTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  // Removing the focused input blurs it, which must not save once the rename
+  // was cancelled or has finished, or while it is still saving.
+  const canSubmit = useRef(false);
+  const menuRef = useRef<HTMLDivElement>(null);
+  const refocusMenu = useRef(false);
 
-  function handleClick() {
-    // A single click navigates to the board; a double-click renames instead.
-    // Delay the navigation briefly and cancel it if a second click arrives.
-    if (navigateTimer.current) {
-      clearTimeout(navigateTimer.current);
+  // After Enter or Escape, keyboard users go back to the menu they renamed
+  // from, unless they have moved on in the meantime.
+  useEffect(() => {
+    if (editing || !refocusMenu.current) return;
+    refocusMenu.current = false;
+    if (document.activeElement === document.body) {
+      menuRef.current?.querySelector("button")?.focus();
     }
-    navigateTimer.current = setTimeout(() => {
-      router.push(`/boards/${board.id}`);
-    }, 250);
-  }
-
-  function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {
-    // Only respond when the card itself is the target; pressing Enter inside
-    // the rename input must not navigate.
-    if (event.target !== event.currentTarget) {
-      return;
-    }
-    if (event.key === "Enter" || event.key === " ") {
-      event.preventDefault();
-      router.push(`/boards/${board.id}`);
-    }
-  }
+  }, [editing]);
 
   function startEditing() {
-    if (navigateTimer.current) {
-      clearTimeout(navigateTimer.current);
-      navigateTimer.current = null;
-    }
+    canSubmit.current = true;
     setTitle(board.title);
     setError(null);
     setEditing(true);
   }
 
-  function cancelEditing() {
+  function stopEditing() {
+    canSubmit.current = false;
     setEditing(false);
-    setTitle(board.title);
     setError(null);
   }
 
   function submitRename() {
+    if (!canSubmit.current) return;
     const trimmed = title.trim();
     if (!trimmed) {
       setError("Board title is required.");
       return;
     }
+    if (trimmed === board.title) {
+      stopEditing();
+      return;
+    }
 
+    canSubmit.current = false;
     startTransition(async () => {
       const formData = new FormData();
       formData.set("title", trimmed);
-      const result = await renameBoard(board.id, {}, formData);
-      if (result.error) {
+      try {
+        const result = await renameBoard(board.id, {}, formData);
+        if (!result.error) {
+          stopEditing();
+          return;
+        }
         setError(result.error);
-        return;
+      } catch {
+        setError(SAVE_FAILED);
       }
-      setEditing(false);
-      setError(null);
+      canSubmit.current = true;
     });
   }
 
+  const menuItems = [
+    { label: "Rename", onSelect: startEditing },
+    { label: "Move earlier", disabled: isFirst, onSelect: () => onMove(-1) },
+    { label: "Move later", disabled: isLast, onSelect: () => onMove(1) },
+    ...(canManage
+      ? [
+          {
+            label: "Delete board",
+            danger: true,
+            onSelect: () => onRequestDelete(board.id),
+          },
+        ]
+      : []),
+  ];
+
   return (
-    <div
-      role="link"
-      tabIndex={0}
-      onClick={handleClick}
-      onKeyDown={handleKeyDown}
-      onDoubleClick={canManage ? startEditing : undefined}
-      className="group cursor-pointer rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-sm transition-shadow hover:shadow-md"
-    >
+    <div className="group relative rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-4 shadow-sm transition-shadow hover:shadow-md">
       {editing ? (
         <div className="space-y-2">
           <input
@@ -98,9 +111,11 @@ export function BoardCard({
             onChange={(event) => setTitle(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
+                refocusMenu.current = true;
                 submitRename();
               } else if (event.key === "Escape") {
-                cancelEditing();
+                refocusMenu.current = true;
+                stopEditing();
               }
             }}
             onBlur={submitRename}
@@ -115,42 +130,45 @@ export function BoardCard({
         </div>
       ) : (
         <div className="flex items-center justify-between gap-2">
-          <p
-            className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--color-text-primary)]"
+          {/* The overlay makes the whole card open the board, without putting
+              the buttons inside the link. */}
+          <Link
+            href={`/boards/${board.id}`}
             title={board.title}
+            className="min-w-0 flex-1 truncate text-sm font-medium text-[var(--color-text-primary)] after:absolute after:inset-0 after:rounded-lg focus:outline-none focus-visible:after:ring-2 focus-visible:after:ring-[var(--color-accent)]"
           >
             {board.title}
-          </p>
-          {canManage && (
-            <button
-              type="button"
-              aria-label={`Delete ${board.title}`}
-              onClick={(event) => {
-                event.stopPropagation();
-                onRequestDelete(board.id);
-              }}
-              className="shrink-0 rounded p-1 text-[var(--color-text-secondary)] opacity-0 transition-opacity hover:text-[var(--color-danger)] focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-danger)] group-hover:opacity-100"
-            >
-              <svg
-                xmlns="http://www.w3.org/2000/svg"
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                strokeWidth="2"
-                strokeLinecap="round"
-                strokeLinejoin="round"
-                aria-hidden="true"
+          </Link>
+          <div ref={menuRef} className="relative flex shrink-0 gap-0.5">
+            <ActionMenu label={`Actions for ${board.title}`} items={menuItems} />
+            {canManage && (
+              <button
+                type="button"
+                aria-label={`Delete ${board.title}`}
+                onClick={() => onRequestDelete(board.id)}
+                className="shrink-0 rounded p-1 text-[var(--color-text-secondary)] opacity-0 transition-opacity hover:text-[var(--color-danger)] focus:opacity-100 focus:outline-none focus-visible:ring-2 focus-visible:ring-[var(--color-danger)] group-hover:opacity-100 [@media(hover:none)]:opacity-100"
               >
-                <path d="M3 6h18" />
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
-                <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
-                <line x1="10" x2="10" y1="11" y2="17" />
-                <line x1="14" x2="14" y1="11" y2="17" />
-              </svg>
-            </button>
-          )}
+                <svg
+                  xmlns="http://www.w3.org/2000/svg"
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="2"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M3 6h18" />
+                  <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6" />
+                  <path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" />
+                  <line x1="10" x2="10" y1="11" y2="17" />
+                  <line x1="14" x2="14" y1="11" y2="17" />
+                </svg>
+              </button>
+            )}
+          </div>
         </div>
       )}
 

@@ -222,6 +222,40 @@ describe("boards: rename", () => {
   });
 });
 
+describe("boards: reorder", () => {
+  it("lets a member change a board's position", async () => {
+    const board = await createBoard(ownerClient, "Move Me", 60);
+    const { data, error } = await memberClient
+      .from("boards")
+      .update({ position: 61.5 })
+      .eq("id", board.id)
+      .select("position")
+      .single();
+
+    expect(error).toBeNull();
+    expect(data?.position).toBe(61.5);
+  });
+
+  it("affects no rows when a non-member changes a position", async () => {
+    const board = await createBoard(ownerClient, "Stay Put", 62);
+    const { data, error } = await outsiderClient
+      .from("boards")
+      .update({ position: 99 })
+      .eq("id", board.id)
+      .select("id");
+
+    expect(error).toBeNull();
+    expect(data).toHaveLength(0);
+
+    const { data: stillThere } = await service
+      .from("boards")
+      .select("position")
+      .eq("id", board.id)
+      .single();
+    expect(stillThere?.position).toBe(62);
+  });
+});
+
 describe("boards: delete", () => {
   it("lets an admin delete a board", async () => {
     const board = await createBoard(adminClient, "Admin Delete", 50);

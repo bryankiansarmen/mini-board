@@ -47,7 +47,8 @@ export default async function BoardsPage({
       .from("boards")
       .select("*")
       .eq("workspace_id", wsId)
-      .order("position", { ascending: true }),
+      .order("position", { ascending: true })
+      .order("id"),
   ]);
 
   if (isMalformedId(workspaceResult.error)) {
@@ -79,8 +80,7 @@ export default async function BoardsPage({
         </Link>
       </AppHeader>
 
-      {/* The list items may shrink, so that long board titles truncate. */}
-      <section className="mx-auto w-full max-w-4xl flex-1 px-6 py-8 [&_li]:min-w-0">
+      <section className="mx-auto w-full max-w-4xl flex-1 px-6 py-8">
         <div className="mb-8 rounded-lg border border-[var(--color-border)] p-5">
           <h2 className="mb-3 text-base font-semibold text-[var(--color-text-primary)]">
             Create a board

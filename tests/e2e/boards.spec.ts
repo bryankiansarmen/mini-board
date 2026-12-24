@@ -1,4 +1,4 @@
-import { expect, test } from "@playwright/test";
+import { expect, test, type Page, type Route } from "@playwright/test";
 import { joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
@@ -57,6 +57,162 @@ async function generateInvite(
   return code!;
 }
 
+async function chooseFromMenu(page: Page, boardTitle: string, item: string) {
+  await page
+    .getByRole("button", { name: `Actions for ${boardTitle}` })
+    .click();
+  await page.getByRole("menuitem", { name: item }).click();
+}
+
+const boardTitles = (page: Page) => page.locator("main section li a");
+
+// A signed-in user on the boards page of a new workspace with these boards.
+async function setUpBoards(page: Page, titles: string[]) {
+  const stamp = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  await signUp(page, `e2e-boards-list-${stamp}@example.com`);
+  await createWorkspace(page, `List WS ${stamp}`);
+  await openBoardsPage(page, `List WS ${stamp}`);
+  for (const [index, title] of titles.entries()) {
+    await page.getByLabel("Board title").fill(title);
+    await page.getByRole("button", { name: "Create board" }).click();
+    await expect(boardTitles(page)).toHaveText(titles.slice(0, index + 1));
+    await expect(
+      page.getByRole("button", { name: "Create board" }),
+    ).toBeEnabled();
+  }
+}
+
+// Holds every Server Action until the test lets it through or drops it.
+async function holdServerActions(page: Page) {
+  const held: Route[] = [];
+  let seen = 0;
+  await page.route(/\/workspaces\/.+\/boards/, async (route) => {
+    if (route.request().headers()["next-action"]) {
+      held.push(route);
+      seen += 1;
+    } else {
+      await route.fallback();
+    }
+  });
+  return {
+    seen: () => seen,
+    async next() {
+      await expect.poll(() => held.length).toBeGreaterThan(0);
+      return held.shift()!;
+    },
+  };
+}
+
+test("moving a board swaps it and survives a reload", async ({ page }) => {
+  await setUpBoards(page, ["First", "Second"]);
+
+  await page.getByRole("button", { name: "Actions for First" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Move earlier" }),
+  ).toBeDisabled();
+  const saved = page.waitForResponse((response) =>
+    Boolean(response.request().headers()["next-action"]),
+  );
+  await page.getByRole("menuitem", { name: "Move later" }).click();
+
+  await expect(boardTitles(page)).toHaveText(["Second", "First"]);
+  await expect(
+    page.getByRole("button", { name: "Actions for First" }),
+  ).toBeFocused();
+  await (await saved).finished();
+  await expect(
+    page.getByRole("button", { name: "Actions for First" }),
+  ).toBeFocused();
+
+  await page.reload();
+  await expect(boardTitles(page)).toHaveText(["Second", "First"]);
+  await page.getByRole("button", { name: "Actions for First" }).click();
+  await expect(
+    page.getByRole("menuitem", { name: "Move later" }),
+  ).toBeDisabled();
+});
+
+test("quick moves do not jump back while they are saving", async ({ page }) => {
+  await setUpBoards(page, ["A", "B", "C"]);
+  const actions = await holdServerActions(page);
+
+  await chooseFromMenu(page, "A", "Move later");
+  await chooseFromMenu(page, "A", "Move later");
+  await expect(boardTitles(page)).toHaveText(["B", "C", "A"]);
+
+  // The first save answers with a page that only has the first move.
+  await (await actions.next()).continue();
+  const second = await actions.next();
+  await expect(boardTitles(page)).toHaveText(["B", "C", "A"]);
+  const saved = page.waitForResponse((response) =>
+    Boolean(response.request().headers()["next-action"]),
+  );
+  await second.continue();
+  await (await saved).finished();
+
+  await page.reload();
+  await expect(boardTitles(page)).toHaveText(["B", "C", "A"]);
+});
+
+test("a failed move is reverted without undoing a later one", async ({
+  page,
+}) => {
+  await setUpBoards(page, ["A", "B", "C", "D"]);
+  const actions = await holdServerActions(page);
+
+  await chooseFromMenu(page, "A", "Move later");
+  await chooseFromMenu(page, "D", "Move earlier");
+  await expect(boardTitles(page)).toHaveText(["B", "A", "D", "C"]);
+
+  await (await actions.next()).abort();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Couldn't move" }),
+  ).toBeVisible();
+  const second = await actions.next();
+  const saved = page.waitForResponse((response) =>
+    Boolean(response.request().headers()["next-action"]),
+  );
+  await second.continue();
+  await (await saved).finished();
+
+  await expect(boardTitles(page)).toHaveText(["A", "B", "D", "C"]);
+  await page.reload();
+  await expect(boardTitles(page)).toHaveText(["A", "B", "D", "C"]);
+});
+
+test("a rename is dropped on Escape and keeps its text on failure", async ({
+  page,
+}) => {
+  await setUpBoards(page, ["Original"]);
+  const actions = await holdServerActions(page);
+  const input = page.getByLabel("Rename board");
+
+  await chooseFromMenu(page, "Original", "Rename");
+  await input.fill("Discarded");
+  await input.press("Escape");
+  await expect(input).toHaveCount(0);
+  await expect(boardTitles(page)).toHaveText(["Original"]);
+  await expect(
+    page.getByRole("button", { name: "Actions for Original" }),
+  ).toBeFocused();
+  expect(actions.seen()).toBe(0);
+
+  await chooseFromMenu(page, "Original", "Rename");
+  await input.fill("Unsaved");
+  await input.press("Enter");
+  await (await actions.next()).abort();
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Couldn't save" }),
+  ).toBeVisible();
+  await expect(input).toHaveValue("Unsaved");
+
+  await input.press("Enter");
+  await (await actions.next()).continue();
+  await expect(boardTitles(page)).toHaveText(["Unsaved"]);
+  await expect(input).toHaveCount(0);
+  expect(actions.seen()).toBe(2);
+});
+
 test("owner can create, rename, and delete a board", async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
@@ -74,8 +230,12 @@ test("owner can create, rename, and delete a board", async ({ browser }) => {
   await page.getByRole("button", { name: "Create board" }).click();
   await expect(page.getByText("Sprint 24")).toBeVisible();
 
-  // Rename via double-click on the card.
-  await page.getByText("Sprint 24").dblclick();
+  await expect(
+    page.getByRole("link", { name: "Sprint 24" }),
+  ).toHaveAttribute("href", /^\/boards\/.+/);
+
+  // Rename from the card's menu.
+  await chooseFromMenu(page, "Sprint 24", "Rename");
   const renameInput = page.getByLabel("Rename board");
   await expect(renameInput).toBeVisible();
   await renameInput.fill("Sprint 25");
@@ -128,9 +288,26 @@ test("a plain member sees boards but no delete buttons", async ({ browser }) => 
   await expect(pageB.getByText("Shared Board")).toBeVisible();
   await expect(pageB.getByRole("button", { name: /^Delete / })).toHaveCount(0);
 
-  // A (owner) still sees the delete button.
+  // B can rename from the menu, which offers no delete.
+  await pageB.getByRole("button", { name: "Actions for Shared Board" }).click();
   await expect(
-    pageA.getByRole("button", { name: "Delete Shared Board" }),
+    pageB.getByRole("menuitem", { name: "Delete board" }),
+  ).toHaveCount(0);
+  await pageB.getByRole("menuitem", { name: "Rename" }).click();
+  await pageB.getByLabel("Rename board").fill("Member Renamed");
+  await pageB.getByLabel("Rename board").press("Enter");
+  await expect(
+    pageB.getByRole("link", { name: "Member Renamed" }),
+  ).toBeVisible();
+  await pageB.reload();
+  await expect(
+    pageB.getByRole("link", { name: "Member Renamed" }),
+  ).toBeVisible();
+
+  // A (owner) still sees the delete button.
+  await pageA.reload();
+  await expect(
+    pageA.getByRole("button", { name: "Delete Member Renamed" }),
   ).toBeVisible();
 
   await contextA.close();

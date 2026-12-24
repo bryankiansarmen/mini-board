@@ -1,10 +1,13 @@
 "use client";
 
-import { useState, useTransition } from "react";
-import { deleteBoard } from "@/lib/boards/actions";
+import { useOptimistic, useState, useTransition } from "react";
+import { deleteBoard, reorderBoard } from "@/lib/boards/actions";
+import { placeBoard, positionForStep, sortBoards } from "@/lib/boards/order";
 import { BoardCard } from "@/components/board/board-card";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import type { BoardRow } from "@/types";
+
+const MOVE_FAILED = "Couldn't move board. Your change was reverted.";
 
 export function BoardList({
   boards,
@@ -16,6 +19,32 @@ export function BoardList({
   const [pendingDelete, setPendingDelete] = useState<BoardRow | null>(null);
   const [deleteError, setDeleteError] = useState<string | null>(null);
   const [isDeleting, startTransition] = useTransition();
+
+  // Unsaved moves are replayed over whatever the server last sent, so a refresh
+  // does not undo them, and a failed one drops out when its transition ends.
+  const [shown, addMove] = useOptimistic(
+    sortBoards(boards),
+    (current, move: { id: string; position: number }) =>
+      placeBoard(current, move.id, move.position),
+  );
+  const [moveError, setMoveError] = useState<string | null>(null);
+  const [, startMove] = useTransition();
+
+  function moveBoard(id: string, step: 1 | -1) {
+    const position = positionForStep(shown, id, step);
+    if (position === null) return;
+
+    setMoveError(null);
+    startMove(async () => {
+      addMove({ id, position });
+      try {
+        const result = await reorderBoard(id, position);
+        if (result.error) setMoveError(MOVE_FAILED);
+      } catch {
+        setMoveError(MOVE_FAILED);
+      }
+    });
+  }
 
   function confirmDelete() {
     if (!pendingDelete) return;
@@ -33,13 +62,22 @@ export function BoardList({
 
   return (
     <>
-      {boards.length > 0 ? (
+      {moveError && (
+        <p role="alert" className="mb-3 text-sm text-[var(--color-danger)]">
+          {moveError}
+        </p>
+      )}
+
+      {shown.length > 0 ? (
         <ul className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {boards.map((board) => (
-            <li key={board.id}>
+          {shown.map((board, index) => (
+            <li key={board.id} className="min-w-0">
               <BoardCard
                 board={board}
                 canManage={canManage}
+                isFirst={index === 0}
+                isLast={index === shown.length - 1}
+                onMove={(step) => moveBoard(board.id, step)}
                 onRequestDelete={() => setPendingDelete(board)}
               />
             </li>
