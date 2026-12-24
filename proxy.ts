@@ -1,4 +1,5 @@
 import { createServerClient } from "@supabase/ssr";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { NextResponse, type NextRequest } from "next/server";
 
 const AUTH_ROUTES = ["/login", "/signup"];
@@ -38,8 +39,12 @@ export async function proxy(request: NextRequest) {
 
   // Validates the JWT signature and refreshes the session when needed,
   // writing the updated tokens back to the response cookies above.
-  const { data } = await supabase.auth.getClaims();
+  const { data, error } = await supabase.auth.getClaims();
   const isAuthenticated = Boolean(data?.claims);
+  // An auth server that cannot be reached says nothing about whether the user is
+  // signed out. The page goes ahead and shows its Retry screen: every page and
+  // action checks the user itself, so nothing is let through by this.
+  const isUnknown = isAuthRetryableFetchError(error);
 
   const { pathname } = request.nextUrl;
   const isAuthRoute = AUTH_ROUTES.some(
@@ -49,7 +54,7 @@ export async function proxy(request: NextRequest) {
     (route) => pathname === route || pathname.startsWith(`${route}/`),
   );
 
-  if (isProtectedRoute && !isAuthenticated) {
+  if (isProtectedRoute && !isAuthenticated && !isUnknown) {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
     // Only a page visit can be resumed. Server Actions arrive as POSTs.

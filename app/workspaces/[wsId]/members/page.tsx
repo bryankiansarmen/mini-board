@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
+import { isAuthRetryableFetchError } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/server";
 import { AppHeader } from "@/components/app-header";
 import { MemberList } from "@/components/workspace/member-list";
@@ -25,6 +26,8 @@ export default async function MembersPage({
     error: userError,
   } = await supabase.auth.getUser();
 
+  // Not being able to ask is a failed load, not a signed-out user.
+  if (isAuthRetryableFetchError(userError)) throw userError;
   if (userError || !user) {
     redirect("/login");
   }
