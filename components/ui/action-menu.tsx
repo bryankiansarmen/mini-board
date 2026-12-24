@@ -208,7 +208,8 @@ export function ActionMenu({
             >
               {items.map((item, index) => (
                 <button
-                  // Labels can repeat, and the items are a fixed list.
+                  // Labels can repeat, and the items hold no state of their own
+                  // that an index could mix up when the list changes.
                   key={index}
                   type="button"
                   role="menuitem"

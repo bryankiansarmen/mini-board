@@ -4,8 +4,7 @@ import { useCardField } from "@/lib/cards/useCardField";
 import type { CardRow } from "@/types";
 import { SaveIndicator } from "@/components/board/card-detail/save-indicator";
 
-// Always-editable title: saves on Enter or blur, cancels with Escape. The
-// input doubles as the dialog's accessible name via the modal's aria-labelledby.
+// Always-editable title: saves on Enter or blur, cancels with Escape.
 export function TitleField({ card }: { card: CardRow }) {
   const { draft, setDraft, save, cancel, pending, error } = useCardField({
     cardId: card.id,

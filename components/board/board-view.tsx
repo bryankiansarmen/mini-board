@@ -289,8 +289,8 @@ export function BoardView({
     currentUserEmail,
   });
 
-  // distance: 5 keeps plain clicks and double-clicks working on the card and
-  // column header while still starting a drag once the mouse actually moves.
+  // distance: 5 keeps a click on a card, and a double-click on a column header,
+  // working while still starting a drag once the mouse actually moves.
   // TouchSensor uses a 250ms long-press so dragging doesn't fight vertical
   // scroll on mobile. The mouse has its own sensor because a pointer sensor
   // also reacts to touch, where any short swipe would start a drag.
