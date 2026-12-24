@@ -1,5 +1,11 @@
-import { expect, test } from "@playwright/test";
-import { joinWithCode } from "./helpers";
+import { devices, expect, test } from "@playwright/test";
+import {
+  addCard as addCardTo,
+  createBoard,
+  joinWithCode,
+  setupSharedBoard,
+  signUp as signUpUser,
+} from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -270,4 +276,141 @@ test("a comment added in one context appears in another, and only its author can
 
   await ownerContext.close();
   await memberContext.close();
+});
+
+test("each comment names its author and when it was posted", async ({
+  browser,
+}) => {
+  test.slow();
+  // The owner's board was loaded before the member joined.
+  const { owner, member, ownerContext, memberContext } =
+    await setupSharedBoard(browser, ["To Do"]);
+  await addCardTo(owner, "To Do", "Signed Card");
+  const boardUrl = owner.url();
+
+  const ownerDialog = owner.getByRole("dialog", { name: "Card details" });
+  const memberDialog = member.getByRole("dialog", { name: "Card details" });
+  await owner.getByText("Signed Card", { exact: true }).click();
+  await member.getByText("Signed Card", { exact: true }).click();
+
+  const emailOf = async (dialog: typeof ownerDialog, body: string) =>
+    (await commentRow(dialog, body)
+      .getByText(/@example\.com$/)
+      .textContent())!;
+
+  async function expectByline(
+    dialog: typeof ownerDialog,
+    body: string,
+    email: string | RegExp,
+  ) {
+    const row = commentRow(dialog, body);
+    await expect(row.getByText(email)).toBeVisible({ timeout: 15_000 });
+    await expect(row.locator("time")).toHaveText("just now");
+    await expect(row.locator("time")).toHaveAttribute(
+      "title",
+      new RegExp(String(new Date().getFullYear())),
+    );
+  }
+
+  await addComment(memberDialog, "From the member");
+  await expectByline(memberDialog, "From the member", /^e2e-shared-member-/);
+  const memberEmail = await emailOf(memberDialog, "From the member");
+  await expectByline(ownerDialog, "From the member", memberEmail);
+
+  await addComment(ownerDialog, "From the owner");
+  await expectByline(ownerDialog, "From the owner", /^e2e-shared-owner-/);
+  const ownerEmail = await emailOf(ownerDialog, "From the owner");
+  await expectByline(memberDialog, "From the owner", ownerEmail);
+  await expect(ownerDialog.getByText("Former member")).toHaveCount(0);
+
+  // Once removed from the workspace, the author is no longer named.
+  await ownerDialog.getByRole("button", { name: "Close" }).click();
+  await owner.getByRole("link", { name: "Members", exact: true }).click();
+  await owner.getByRole("button", { name: "Remove", exact: true }).click();
+  await owner.getByRole("button", { name: "Remove member" }).click();
+  await expect(owner.getByText(memberEmail)).toHaveCount(0, {
+    timeout: 15_000,
+  });
+  await owner.goto(boardUrl);
+  await owner.getByText("Signed Card", { exact: true }).click();
+
+  await expect(
+    commentRow(ownerDialog, "From the member").getByText("Former member", {
+      exact: true,
+    }),
+  ).toBeVisible();
+  await expect(
+    commentRow(ownerDialog, "From the owner").getByText(ownerEmail),
+  ).toBeVisible();
+
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("a card with a long thread opens at its title, with Close in focus", async ({
+  page,
+}) => {
+  test.slow();
+  await signUpUser(page, `e2e-comments-long-${Date.now()}@example.com`);
+  await createBoard(page, {
+    columns: ["To Do"],
+    cards: { "To Do": ["Long Card"] },
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Card details" });
+  const close = dialog.getByRole("button", { name: "Close" });
+  const title = dialog.getByLabel("Card title");
+  await page.getByText("Long Card", { exact: true }).click();
+  for (let index = 1; index <= 30; index++) {
+    await addComment(dialog, `Comment ${index}`);
+  }
+  await close.click();
+
+  await page.getByText("Long Card", { exact: true }).click();
+  await expect(dialog.locator("time")).toHaveCount(30);
+  await expect(title).toBeInViewport({ ratio: 1 });
+  await expect(close).toBeInViewport({ ratio: 1 });
+  await expect(close).toBeFocused();
+
+  await page.keyboard.press("Tab");
+  await expect(title).toBeFocused();
+
+  for (const size of [
+    { width: 1280, height: 720 },
+    { width: 375, height: 600 },
+  ]) {
+    await page.setViewportSize(size);
+    await postedComment(dialog, "Comment 30").scrollIntoViewIfNeeded();
+    await expect(postedComment(dialog, "Comment 30")).toBeInViewport();
+    await expect(close).toBeInViewport({ ratio: 1 });
+    await expect(title).toBeInViewport({ ratio: 1 });
+    await expect(dialog).toBeInViewport({ ratio: 1 });
+  }
+
+  await close.click();
+  await expect(dialog).toHaveCount(0);
+});
+
+test("on touch, the delete buttons in a card are visible", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({ ...devices["Pixel 7"] });
+  const page = await context.newPage();
+  await signUpUser(page, `e2e-comments-touch-${Date.now()}@example.com`);
+  await createBoard(page, {
+    columns: ["To Do"],
+    cards: { "To Do": ["Touch Card"] },
+  });
+
+  const dialog = page.getByRole("dialog", { name: "Card details" });
+  await page.getByText("Touch Card", { exact: true }).tap();
+  await addComment(dialog, "Tap to remove");
+  await dialog.getByLabel("Checklist item").fill("Step");
+  await dialog.getByRole("button", { name: "Add", exact: true }).tap();
+
+  for (const name of ["Delete comment", "Delete item Step"]) {
+    await expect(dialog.getByRole("button", { name })).toHaveCSS("opacity", "1");
+  }
+
+  await context.close();
 });

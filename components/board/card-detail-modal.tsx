@@ -28,6 +28,21 @@ export function CardDetailModal({
   currentUserId: string;
   onClose: () => void;
 }) {
+  // The page behind the dialog stays where it is.
+  useEffect(() => {
+    const root = document.documentElement;
+    const { overflow, scrollbarGutter } = root.style;
+    // Keeps the room of a scrollbar that is about to go, so nothing shifts.
+    if (window.innerWidth > root.clientWidth) {
+      root.style.scrollbarGutter = "stable";
+    }
+    root.style.overflow = "hidden";
+    return () => {
+      root.style.overflow = overflow;
+      root.style.scrollbarGutter = scrollbarGutter;
+    };
+  }, []);
+
   useEffect(() => {
     function onKeyDown(event: KeyboardEvent) {
       // A field that used the key for itself has already claimed it.
@@ -50,7 +65,7 @@ export function CardDetailModal({
       }}
     >
       <div
-        className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto p-4"
+        className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto overscroll-contain p-4 sm:pt-16"
         style={{ backgroundColor: "var(--color-overlay)" }}
         onClick={(event) => {
           // A double-click on a card opens it with the first click, and the
@@ -63,11 +78,40 @@ export function CardDetailModal({
           aria-modal="true"
           aria-label="Card details"
           onClick={(event) => event.stopPropagation()}
-          className="mt-12 w-full max-w-2xl rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] p-6 shadow-xl focus:outline-none"
+          className="flex max-h-full w-full max-w-2xl flex-col rounded-lg border border-[var(--color-border)] bg-[var(--color-surface)] shadow-xl focus:outline-none"
         >
-          <TitleField card={card} />
+          {/* Reversed so that Close comes first in the tab order. */}
+          <div className="flex flex-row-reverse items-start gap-2 px-4 pt-4 sm:px-6 sm:pt-6">
+            <button
+              id="card-detail-close-button"
+              type="button"
+              aria-label="Close"
+              onClick={onClose}
+              className="shrink-0 rounded-md p-2 text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] hover:text-[var(--color-text-primary)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-1"
+            >
+              <svg
+                xmlns="http://www.w3.org/2000/svg"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="2"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M18 6 6 18" />
+                <path d="m6 6 12 12" />
+              </svg>
+            </button>
+            <div className="min-w-0 flex-1">
+              <TitleField card={card} />
+            </div>
+          </div>
 
-          <div className="mt-4 space-y-5">
+          {/* Only the fields scroll, so the title and Close stay in view. */}
+          <div className="min-h-0 space-y-5 overflow-y-auto overscroll-contain p-4 sm:px-6 sm:pb-6">
             <DescriptionField card={card} />
             <div className="grid gap-5 sm:grid-cols-2">
               <DueDateField card={card} />
@@ -75,18 +119,11 @@ export function CardDetailModal({
             </div>
             <LabelsField card={card} suggestions={labelSuggestions} />
             <ChecklistField cardId={card.id} />
-            <CommentsField cardId={card.id} currentUserId={currentUserId} />
-          </div>
-
-          <div className="mt-6 flex justify-end">
-            <button
-              id="card-detail-close-button"
-              type="button"
-              onClick={onClose}
-              className="rounded-md border border-[var(--color-border)] px-4 py-2 text-sm font-medium text-[var(--color-text-secondary)] transition-colors hover:bg-[var(--color-surface-raised)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)] focus-visible:outline-offset-1"
-            >
-              Close
-            </button>
+            <CommentsField
+              cardId={card.id}
+              members={members}
+              currentUserId={currentUserId}
+            />
           </div>
         </div>
       </div>

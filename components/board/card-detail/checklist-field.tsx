@@ -206,7 +206,7 @@ export function ChecklistField({ cardId }: { cardId: string }) {
                 type="button"
                 aria-label={`Delete item ${item.content}`}
                 onClick={() => removeItem(item)}
-                className="shrink-0 rounded p-0.5 text-[var(--color-text-secondary)] opacity-0 transition-opacity hover:text-[var(--color-danger)] focus:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--color-danger)] group-hover:opacity-100"
+                className="shrink-0 rounded p-0.5 text-[var(--color-text-secondary)] opacity-0 transition-opacity hover:text-[var(--color-danger)] focus:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--color-danger)] group-hover:opacity-100 [@media(hover:none)]:opacity-100"
               >
                 <svg
                   xmlns="http://www.w3.org/2000/svg"

@@ -1,5 +1,11 @@
-import { expect, test } from "@playwright/test";
-import { joinWithCode } from "./helpers";
+import {
+  chromium,
+  devices,
+  expect,
+  test,
+  type Page,
+} from "@playwright/test";
+import { createBoard, joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -539,4 +545,111 @@ test("a plain member sees cards in a shared board, a non-member does not", async
   await contextA.close();
   await contextB.close();
   await contextC.close();
+});
+
+const scrollY = (page: Page) => page.evaluate(() => window.scrollY);
+
+test("the page behind an open card does not scroll or shift", async () => {
+  // Headless Chromium hides scrollbars, which would hide a shift.
+  const browser = await chromium.launch({
+    ignoreDefaultArgs: ["--hide-scrollbars"],
+  });
+  const context = await browser.newContext({
+    baseURL: test.info().project.use.baseURL,
+  });
+  const page = await context.newPage();
+  await signUp(page, `e2e-cards-lock-${Date.now()}@example.com`);
+  await createBoard(page, {
+    columns: ["To Do"],
+    cards: { "To Do": ["Locked Card"] },
+  });
+  // Shorter than the board's minimum height, so that the page scrolls.
+  await page.setViewportSize({ width: 1280, height: 360 });
+
+  const dialog = page.getByRole("dialog", { name: "Card details" });
+  const boardWidth = () =>
+    page.locator("main").evaluate((el) => el.getBoundingClientRect().width);
+  const width = await boardWidth();
+  expect(width).toBeLessThan(1280);
+
+  async function expectLocked() {
+    await expect(dialog).toBeVisible();
+    await page.mouse.move(10, 200);
+    await page.mouse.wheel(0, 400);
+    await page.waitForTimeout(300);
+    expect(await scrollY(page)).toBe(0);
+    expect(await boardWidth()).toBe(width);
+  }
+
+  async function expectUnlocked() {
+    await expect(dialog).toHaveCount(0);
+    await page.mouse.move(10, 200);
+    await page.mouse.wheel(0, 400);
+    await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
+    await page.evaluate(() => window.scrollTo(0, 0));
+  }
+
+  await page.getByText("Locked Card", { exact: true }).click();
+  await expectLocked();
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expectUnlocked();
+
+  // The card goes away from under the dialog.
+  await page.getByText("Locked Card", { exact: true }).click();
+  await expectLocked();
+  const other = await context.newPage();
+  await other.goto(page.url());
+  await other.getByRole("button", { name: "Delete Locked Card" }).click();
+  await other.getByRole("button", { name: "Delete card" }).click();
+  await expectUnlocked();
+
+  await browser.close();
+});
+
+test("on touch, swiping over an open card leaves the page in place", async ({
+  browser,
+}) => {
+  const context = await browser.newContext({
+    ...devices["Pixel 7"],
+    viewport: { width: 375, height: 360 },
+  });
+  const page = await context.newPage();
+  await signUp(page, `e2e-cards-swipe-${Date.now()}@example.com`);
+  await createBoard(page, {
+    columns: ["To Do"],
+    cards: { "To Do": ["Swipe Card"] },
+  });
+
+  const cdp = await context.newCDPSession(page);
+  async function swipeUp(x: number) {
+    const touch = (type: "touchStart" | "touchMove" | "touchEnd", y?: number) =>
+      cdp.send("Input.dispatchTouchEvent", {
+        type,
+        touchPoints: y === undefined ? [] : [{ x, y }],
+      });
+    await touch("touchStart", 300);
+    for (let y = 280; y >= 80; y -= 20) await touch("touchMove", y);
+    await touch("touchEnd");
+    // Lets a fling come to rest before the next one.
+    await page.waitForTimeout(300);
+  }
+
+  const dialog = page.getByRole("dialog", { name: "Card details" });
+  await page.getByText("Swipe Card", { exact: true }).tap();
+  await expect(dialog).toBeVisible();
+  await page.evaluate(() => window.scrollTo(0, 0));
+  // Over the backdrop, then over the dialog until its end is passed.
+  await swipeUp(5);
+  for (let swipe = 0; swipe < 4; swipe++) await swipeUp(180);
+  expect(await scrollY(page)).toBe(0);
+
+  // A click, because emulated Chromium drops the first tap that follows a
+  // swipe past the end of a scroller.
+  await dialog.getByRole("button", { name: "Close" }).click();
+  await expect(dialog).toHaveCount(0);
+  await page.evaluate(() => window.scrollTo(0, 0));
+  await swipeUp(180);
+  await expect.poll(() => scrollY(page)).toBeGreaterThan(0);
+
+  await context.close();
 });

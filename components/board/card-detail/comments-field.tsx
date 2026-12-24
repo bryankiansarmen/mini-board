@@ -1,17 +1,20 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
+import { useRouter } from "next/navigation";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createComment, deleteComment } from "@/lib/comments/actions";
 import { reconcileComments } from "@/lib/realtime/reconcile";
 import { useCardThread } from "@/lib/realtime/useCardThread";
+import { formatRelativeTime } from "@/lib/activity/format";
+import { AssigneeAvatar } from "@/components/board/card-meta";
 import { listComments, MAX_COMMENT_LENGTH } from "@/lib/comments/service";
 import {
   SAVE_FAILED,
   ThreadError,
 } from "@/components/board/card-detail/thread-error";
 import { SkeletonRows } from "@/components/ui/skeleton-rows";
-import type { CommentRow } from "@/types";
+import type { CommentRow, MemberListItem } from "@/types";
 
 const COUNTDOWN_THRESHOLD = 200;
 
@@ -22,9 +25,11 @@ const COUNTDOWN_THRESHOLD = 200;
 // viewing the same card.
 export function CommentsField({
   cardId,
+  members,
   currentUserId,
 }: {
   cardId: string;
+  members: MemberListItem[];
   currentUserId: string;
 }) {
   const {
@@ -47,6 +52,24 @@ export function CommentsField({
 
   const showCountdown =
     input.length > MAX_COMMENT_LENGTH - COUNTDOWN_THRESHOLD;
+
+  const membersById = new Map(members.map((member) => [member.user_id, member]));
+
+  // The member list is as old as the board's last load, so an author missing
+  // from it may only have joined since. Asks once for each new set of them.
+  const router = useRouter();
+  const unknownAuthors = [
+    ...new Set(
+      comments
+        .map((comment) => comment.author_id)
+        .filter((id) => !membersById.has(id)),
+    ),
+  ]
+    .sort()
+    .join();
+  useEffect(() => {
+    if (unknownAuthors) router.refresh();
+  }, [unknownAuthors, router]);
 
   function addComment() {
     const trimmed = input.trim();
@@ -119,22 +142,43 @@ export function CommentsField({
       <div className="space-y-2">
         {comments.map((comment) => {
           const isOwn = comment.author_id === currentUserId;
+          const member = membersById.get(comment.author_id);
+          const author = member
+            ? (member.email ?? "Unknown user")
+            : "Former member";
           return (
             <div
               key={comment.id}
               className="group rounded-md border border-[var(--color-border)] p-3"
             >
-              <div className="flex items-start justify-between gap-2">
-                <p className="whitespace-pre-wrap break-words text-sm text-[var(--color-text-primary)]">
-                  {comment.body}
-                </p>
+              <div className="flex items-center gap-2">
+                {/* The name beside it already says who this is. */}
+                <span aria-hidden="true" className="flex shrink-0">
+                  <AssigneeAvatar email={author} />
+                </span>
+                <span
+                  title={author}
+                  className="min-w-0 truncate text-xs font-semibold text-[var(--color-text-primary)]"
+                >
+                  {author}
+                </span>
+                <time
+                  dateTime={comment.created_at}
+                  title={new Date(comment.created_at).toLocaleString("en-US", {
+                    dateStyle: "medium",
+                    timeStyle: "short",
+                  })}
+                  className="shrink-0 text-xs text-[var(--color-text-secondary)]"
+                >
+                  {formatRelativeTime(comment.created_at)}
+                </time>
                 {isOwn && (
                   <button
                     type="button"
                     aria-label="Delete comment"
                     onClick={() => removeComment(comment)}
                     disabled={pendingCommentId === comment.id}
-                    className="shrink-0 rounded p-0.5 text-[var(--color-text-secondary)] opacity-0 transition-opacity hover:text-[var(--color-danger)] focus:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--color-danger)] group-hover:opacity-100 disabled:opacity-50"
+                    className="ml-auto shrink-0 rounded p-0.5 text-[var(--color-text-secondary)] opacity-0 transition-opacity hover:text-[var(--color-danger)] focus:opacity-100 focus-visible:outline-2 focus-visible:outline-[var(--color-danger)] group-hover:opacity-100 disabled:opacity-50 [@media(hover:none)]:opacity-100"
                   >
                     {pendingCommentId === comment.id ? (
                       <span className="inline-block h-3 w-3 animate-spin rounded-full border-[1.5px] border-[var(--color-text-secondary)] border-t-transparent" />
@@ -158,6 +202,9 @@ export function CommentsField({
                   </button>
                 )}
               </div>
+              <p className="mt-1.5 whitespace-pre-wrap break-words text-sm text-[var(--color-text-primary)]">
+                {comment.body}
+              </p>
             </div>
           );
         })}
