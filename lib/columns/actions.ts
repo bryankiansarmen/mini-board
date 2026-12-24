@@ -155,6 +155,10 @@ export async function reorderColumn(
   columnId: string,
   newPosition: number,
 ): Promise<{ error?: string }> {
+  if (!Number.isFinite(newPosition)) {
+    return { error: "Column position must be a number." };
+  }
+
   const context = await getActionContext("reorder a column");
   if (!context.ok) {
     return { error: context.error };

@@ -162,6 +162,10 @@ export async function moveCard(
   toColumnId: string,
   newPosition: number,
 ): Promise<{ error?: string }> {
+  if (!Number.isFinite(newPosition)) {
+    return { error: "Card position must be a number." };
+  }
+
   const context = await getActionContext("move a card");
   if (!context.ok) {
     return { error: context.error };
