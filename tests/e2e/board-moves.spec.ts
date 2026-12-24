@@ -1,6 +1,13 @@
-import { expect, test, type Page, type Route } from "@playwright/test";
+import {
+  expect,
+  test,
+  type Locator,
+  type Page,
+  type Route,
+} from "@playwright/test";
 import {
   cardTitles,
+  column,
   createBoard,
   dragCardTo,
   failServerActions,
@@ -89,6 +96,73 @@ test("reordering within a column shows immediately", async ({ page }) => {
 
   await expect(cardTitles(page, "To Do")).toHaveText(["Three", "One", "Two"]);
   await hold.releaseNext();
+});
+
+// The cards are not reloaded first: ones added since the page loaded come after
+// their column in the order that drop targets were added.
+test("a card just added takes drops, and so do the gap and the space around it", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do", "Doing"], {
+    "To Do": ["One", "Two", "Three"],
+    Doing: ["Mover"],
+  });
+  const card = (title: string) => page.getByText(title, { exact: true });
+
+  // A second move of a card before the first is saved can briefly show it in its
+  // old place, so each save is left to finish.
+  async function dropOn(title: string, target: Locator) {
+    const saved = page.waitForResponse((response) =>
+      Boolean(response.request().headers()["next-action"]),
+    );
+    await dragCardTo(page, title, target);
+    await (await saved).finished();
+  }
+
+  // On the middle card.
+  await dropOn("Mover", card("Two"));
+  await expect(cardTitles(page, "To Do")).toHaveText([
+    "One",
+    "Mover",
+    "Two",
+    "Three",
+  ]);
+
+  // On the only card of a column.
+  await dropOn("Three", column(page, "Doing").getByText("Drop cards here"));
+  await expect(cardTitles(page, "Doing")).toHaveText(["Three"]);
+  await dropOn("Mover", card("Three"));
+  await expect(cardTitles(page, "Doing")).toHaveText(["Mover", "Three"]);
+
+  // In the gap between two cards, found by a pointer that is over neither.
+  const above = (await card("One").locator("xpath=..").boundingBox())!;
+  const below = (await card("Two").locator("xpath=..").boundingBox())!;
+  const from = (await card("Mover").boundingBox())!;
+  const saved = page.waitForResponse((response) =>
+    Boolean(response.request().headers()["next-action"]),
+  );
+  await page.mouse.move(from.x + 10, from.y + 5);
+  await page.mouse.down();
+  await page.mouse.move(
+    above.x + above.width / 2,
+    (above.y + above.height + below.y) / 2,
+    { steps: 15 },
+  );
+  await page.mouse.up();
+  await (await saved).finished();
+  await expect(cardTitles(page, "To Do")).toHaveText(["One", "Mover", "Two"]);
+
+  // On the form below the last card, and on the header.
+  await dropOn(
+    "Mover",
+    column(page, "Doing").getByRole("button", { name: "+ Add card" }),
+  );
+  await expect(cardTitles(page, "Doing")).toHaveText(["Three", "Mover"]);
+  await dropOn(
+    "Mover",
+    page.getByRole("heading", { level: 3, name: "To Do" }),
+  );
+  await expect(cardTitles(page, "To Do")).toHaveText(["Mover", "One", "Two"]);
 });
 
 test("a failed column move rolls back and shows a toast", async ({ page }) => {

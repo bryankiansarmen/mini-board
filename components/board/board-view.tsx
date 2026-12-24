@@ -14,7 +14,6 @@ import {
   KeyboardSensor,
   MouseSensor,
   TouchSensor,
-  closestCenter,
   useSensor,
   useSensors,
   type DragEndEvent,
@@ -45,6 +44,7 @@ import {
   type CardFilter as Filter,
 } from "@/lib/cards/filter";
 import { computeCardMove, neighborMove } from "@/lib/cards/position";
+import { boardCollision } from "@/lib/board/dropTarget";
 import { useBoardMoves } from "@/lib/board/useBoardMoves";
 import { useBoardRealtime } from "@/lib/realtime/useBoardRealtime";
 import { useBoardPresence } from "@/lib/realtime/useBoardPresence";
@@ -338,7 +338,7 @@ export function BoardView({
 
     if (!targetColumnId) return;
 
-    // Away from any card, a drop goes to the end of the column. For the last
+    // Below its last card, a drop goes to the end of the column. For the last
     // card on screen that would only pass cards the filter hides, a change
     // nobody could see.
     const lastVisible = visibleByColumn[targetColumnId]?.at(-1);
@@ -451,7 +451,7 @@ export function BoardView({
       <DndContext
         id="board-drag"
         sensors={sensors}
-        collisionDetection={closestCenter}
+        collisionDetection={boardCollision}
         onDragStart={handleDragStart}
         onDragCancel={handleDragCancel}
         onDragEnd={handleDragEnd}

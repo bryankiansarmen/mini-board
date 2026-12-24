@@ -124,13 +124,13 @@ test("a card dropped next to a visible card stays there once the filter is clear
   page,
 }) => {
   await setUpBoard(page, ["To Do", "Doing"], {
-    "To Do": ["Keep A", "Skip B", "Keep C"],
+    "To Do": ["Keep A", "Skip B", "Skip C", "Keep D"],
     Doing: ["Keep X"],
   });
   await search(page).fill("keep");
-  await expect(cardTitles(page, "To Do")).toHaveText(["Keep A", "Keep C"]);
+  await expect(cardTitles(page, "To Do")).toHaveText(["Keep A", "Keep D"]);
 
-  await page.getByRole("button", { name: "Actions for Keep C" }).click();
+  await page.getByRole("button", { name: "Actions for Keep D" }).click();
   await expect(page.getByRole("menuitem", { name: "Move up" })).toBeDisabled();
   await page.keyboard.press("Escape");
   await page.getByRole("button", { name: "Actions for Keep A" }).click();
@@ -140,19 +140,97 @@ test("a card dropped next to a visible card stays there once the filter is clear
   await page.keyboard.press("Escape");
 
   await saving(page, () =>
-    dragCardTo(page, "Keep X", page.getByText("Keep C", { exact: true })),
+    dragCardTo(page, "Keep X", page.getByText("Keep D", { exact: true })),
   );
   await expect(cardTitles(page, "To Do")).toHaveText([
     "Keep A",
     "Keep X",
-    "Keep C",
+    "Keep D",
   ]);
 
   await clearFilters(page).click();
-  const full = ["Keep A", "Skip B", "Keep X", "Keep C"];
+  const full = ["Keep A", "Skip B", "Skip C", "Keep X", "Keep D"];
   await expect(cardTitles(page, "To Do")).toHaveText(full);
   await page.reload();
   await expect(cardTitles(page, "To Do")).toHaveText(full);
+});
+
+// Showing a card again puts it behind its column in the order that drop targets
+// were added, so a filter is changed before each drop.
+test("a drop on the only or the middle visible card lands next to it", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do", "Doing", "Done"], {
+    "To Do": ["Skip A", "Keep B", "Skip C"],
+    Doing: ["Keep X", "Skip Y"],
+    Done: ["Keep 1", "Skip 2", "Keep 3", "Skip 4", "Keep 5", "Skip 6"],
+  });
+  async function refilter() {
+    await search(page).fill("skip");
+    await expect(cardTitles(page, "Doing")).toHaveText(["Skip Y"]);
+    await search(page).fill("keep");
+    await expect(page.getByText("Keep 1", { exact: true })).toBeVisible();
+  }
+
+  await refilter();
+  await saving(page, () =>
+    dragCardTo(page, "Keep X", page.getByText("Keep B", { exact: true })),
+  );
+  await clearFilters(page).click();
+  await expect(cardTitles(page, "To Do")).toHaveText([
+    "Skip A",
+    "Keep X",
+    "Keep B",
+    "Skip C",
+  ]);
+
+  await refilter();
+  await saving(page, () =>
+    dragCardTo(page, "Keep X", page.getByText("Keep 3", { exact: true })),
+  );
+  await clearFilters(page).click();
+  await expect(cardTitles(page, "Done")).toHaveText([
+    "Keep 1",
+    "Skip 2",
+    "Keep X",
+    "Keep 3",
+    "Skip 4",
+    "Keep 5",
+    "Skip 6",
+  ]);
+});
+
+test("a card dragged down onto the middle visible card lands after it", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do"], {
+    "To Do": ["Keep A", "Skip B", "Keep C", "Skip D", "Keep E", "Skip F"],
+  });
+  await search(page).fill("skip");
+  await expect(cardTitles(page, "To Do")).toHaveText([
+    "Skip B",
+    "Skip D",
+    "Skip F",
+  ]);
+  await search(page).fill("keep");
+  await expect(cardTitles(page, "To Do")).toHaveText([
+    "Keep A",
+    "Keep C",
+    "Keep E",
+  ]);
+
+  await saving(page, () =>
+    dragCardTo(page, "Keep A", page.getByText("Keep C", { exact: true })),
+  );
+  await clearFilters(page).click();
+  await expect(cardTitles(page, "To Do")).toHaveText([
+    "Skip B",
+    "Keep C",
+    "Keep A",
+    "Skip D",
+    "Keep E",
+    "Skip F",
+  ]);
 });
 
 test("a drop away from any card goes to the end, past the hidden cards", async ({
