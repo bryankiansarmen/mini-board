@@ -4,7 +4,9 @@ import {
   cardTitles,
   column,
   controlRealtime,
+  createBoard,
   setupSharedBoard,
+  signUp,
 } from "./helpers";
 
 const DELETED_NOTICE = "This card was deleted.";
@@ -250,6 +252,27 @@ test("recovers changes missed before the first connection", async ({
 
   await ownerContext.close();
   await memberContext.close();
+});
+
+test("the banner does not block the header below it", async ({ page }) => {
+  await signUp(page, `e2e-banner-${crypto.randomUUID()}@example.com`);
+  await createBoard(page, { columns: ["To Do"] });
+  await page.setViewportSize({ width: 375, height: 667 });
+  const realtime = await controlRealtime(page);
+  await realtime.block();
+  await page.reload();
+  const banner = connectionBanner(page);
+  await expect(banner).toBeVisible({ timeout: 15_000 });
+
+  const toggle = page.getByRole("button", { name: /^Switch to .* mode$/ });
+  const before = await toggle.getAttribute("aria-label");
+  const box = (await toggle.boundingBox())!;
+  const cover = (await banner.boundingBox())!;
+  expect(cover.x + cover.width).toBeGreaterThan(box.x);
+  expect(cover.y + cover.height).toBeGreaterThan(box.y);
+  await toggle.click({ timeout: 5_000 });
+  await expect(toggle).not.toHaveAttribute("aria-label", before!);
+  await expect(banner).toBeVisible();
 });
 
 test("keeps the banner up when the columns change while disconnected", async ({

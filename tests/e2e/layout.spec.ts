@@ -354,6 +354,27 @@ test("on touch, a sideways swipe scrolls the columns without dragging", async ({
   await context.close();
 });
 
+test("adding a card scrolls its list and not the row of columns", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 900, height: 400 });
+  await setUpBoard(page, ["A", "B", "C", "D"], { A: ["One", "Two", "Three"] });
+  const row = page.locator("[data-realtime]");
+  await cardInput(page, "A").fill("Four");
+  await row.evaluate((el) => el.scrollTo(120, 0));
+
+  await page.keyboard.press("Enter");
+  await expect(cardTitles(page, "A")).toHaveText([
+    "One",
+    "Two",
+    "Three",
+    "Four",
+  ]);
+  await expect(page.getByText("Four", { exact: true })).toBeInViewport();
+  await page.waitForTimeout(500);
+  expect(await row.evaluate((el) => el.scrollLeft)).toBe(120);
+});
+
 test("a card can be dragged to a column that is off screen", async ({
   page,
 }) => {

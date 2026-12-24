@@ -255,6 +255,20 @@ export function BoardView({
 
   const refetchBoard = useCallback(() => router.refresh(), [router]);
 
+  // The member list is as old as the board's last load, so a comment author
+  // missing from it may only have joined since. Asked once for each of them: the
+  // answer for somebody who left stays the same however often a card is opened.
+  const askedAuthors = useRef(new Set<string>());
+  const handleUnknownAuthors = useCallback(
+    (authorIds: string[]) => {
+      const asked = askedAuthors.current;
+      if (authorIds.every((id) => asked.has(id))) return;
+      for (const id of authorIds) asked.add(id);
+      router.refresh();
+    },
+    [router],
+  );
+
   // Board-scoped Realtime subscription: reconciles cards/columns events into
   // the store and mirrors the result into this local render state. The status
   // is also exposed as a data attribute so E2E tests can wait for a live
@@ -626,6 +640,7 @@ export function BoardView({
           members={members}
           labelSuggestions={labelSuggestions}
           currentUserId={currentUserId}
+          onUnknownAuthors={handleUnknownAuthors}
           onClose={() => setDetailCardId(null)}
         />
       )}

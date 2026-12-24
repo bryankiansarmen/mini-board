@@ -345,6 +345,19 @@ test("each comment names its author and when it was posted", async ({
     commentRow(ownerDialog, "From the owner").getByText(ownerEmail),
   ).toBeVisible();
 
+  // The first open asked who the author is, and there is no more to learn.
+  await owner.waitForTimeout(2000);
+  let boardLoads = 0;
+  owner.on("request", (request) => {
+    const headers = request.headers();
+    if (headers["rsc"] && !headers["next-router-prefetch"]) boardLoads += 1;
+  });
+  await ownerDialog.getByRole("button", { name: "Close" }).click();
+  await owner.getByText("Signed Card", { exact: true }).click();
+  await expect(ownerDialog.getByText("Former member")).toBeVisible();
+  await owner.waitForTimeout(2000);
+  expect(boardLoads).toBe(0);
+
   await ownerContext.close();
   await memberContext.close();
 });

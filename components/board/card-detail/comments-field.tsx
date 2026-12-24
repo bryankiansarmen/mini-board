@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition } from "react";
-import { useRouter } from "next/navigation";
+
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createComment, deleteComment } from "@/lib/comments/actions";
 import { reconcileComments } from "@/lib/realtime/reconcile";
@@ -25,10 +25,13 @@ export function CommentsField({
   cardId,
   members,
   currentUserId,
+  onUnknownAuthors,
 }: {
   cardId: string;
   members: MemberListItem[];
   currentUserId: string;
+  // Must be stable. Called with the authors who are not in `members`.
+  onUnknownAuthors: (authorIds: string[]) => void;
 }) {
   const {
     rows: comments,
@@ -53,9 +56,7 @@ export function CommentsField({
 
   const membersById = new Map(members.map((member) => [member.user_id, member]));
 
-  // The member list is as old as the board's last load, so an author missing
-  // from it may only have joined since. Asks once for each new set of them.
-  const router = useRouter();
+  // Joined into text, so that the effect runs only when the authors change.
   const unknownAuthors = [
     ...new Set(
       comments
@@ -66,8 +67,8 @@ export function CommentsField({
     .sort()
     .join();
   useEffect(() => {
-    if (unknownAuthors) router.refresh();
-  }, [unknownAuthors, router]);
+    if (unknownAuthors) onUnknownAuthors(unknownAuthors.split(","));
+  }, [unknownAuthors, onUnknownAuthors]);
 
   function addComment() {
     const trimmed = input.trim();

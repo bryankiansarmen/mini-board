@@ -21,12 +21,15 @@ export function CardDetailModal({
   members,
   labelSuggestions,
   currentUserId,
+  onUnknownAuthors,
   onClose,
 }: {
   card: CardRow;
   members: MemberListItem[];
   labelSuggestions: string[];
   currentUserId: string;
+  // Must be stable.
+  onUnknownAuthors: (authorIds: string[]) => void;
   onClose: () => void;
 }) {
   // The page behind the dialog stays where it is.
@@ -137,6 +140,7 @@ export function CardDetailModal({
               cardId={card.id}
               members={members}
               currentUserId={currentUserId}
+              onUnknownAuthors={onUnknownAuthors}
             />
           </div>
         </div>

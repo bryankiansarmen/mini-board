@@ -1,6 +1,12 @@
 "use client";
 
-import { useEffect, useRef, useState, useTransition } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  useTransition,
+} from "react";
 import { unstable_rethrow } from "next/navigation";
 import { useDroppable } from "@dnd-kit/core";
 import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
@@ -89,15 +95,26 @@ export function Column({
   // The form stays below the list, so a card added from it can land out of
   // sight. The flag keeps other changes from moving the list. The total also
   // changes when a filter hides the new card, which uses the flag up.
-  const listEndRef = useRef<HTMLDivElement>(null);
+  const listRef = useRef<HTMLDivElement | null>(null);
   const revealNewCard = useRef(false);
   const lastCardId = cards.at(-1)?.id;
 
   useEffect(() => {
     if (!revealNewCard.current) return;
     revealNewCard.current = false;
-    listEndRef.current?.scrollIntoView({ block: "nearest" });
+    // Only the list: scrolling an element into view also scrolls whatever the
+    // list is in.
+    const list = listRef.current;
+    list?.scrollTo({ top: list.scrollHeight });
   }, [lastCardId, totalCards]);
+
+  const setListRef = useCallback(
+    (list: HTMLDivElement | null) => {
+      listRef.current = list;
+      setCardDropRef(list);
+    },
+    [setCardDropRef],
+  );
 
   const style = {
     transform: CSS.Transform.toString(transform),
@@ -279,7 +296,7 @@ export function Column({
       </div>
 
       <div
-        ref={setCardDropRef}
+        ref={setListRef}
         data-card-list
         className={`min-h-0 overflow-y-auto p-2 transition-colors ${
           isOver
@@ -321,7 +338,7 @@ export function Column({
             </div>
           </SortableContext>
         )}
-        <div ref={listEndRef} />
+
       </div>
 
       <div className="shrink-0 px-2 pb-2">
