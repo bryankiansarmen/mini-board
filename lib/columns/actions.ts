@@ -198,7 +198,8 @@ export async function renormalizeColumnPositions(
     .from("columns")
     .select("id, position")
     .eq("board_id", boardId)
-    .order("position", { ascending: true });
+    .order("position", { ascending: true })
+    .order("id");
 
   const positions = (columns ?? []).map((column) => column.position);
   if (!detectPositionDrift(positions)) {

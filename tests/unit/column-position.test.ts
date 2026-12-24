@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import {
   calculateInsertPosition,
   calculatePositionAt,
+  neighborColumnMove,
   type Positioned,
 } from "@/lib/columns/position";
 
@@ -63,5 +64,51 @@ describe("calculatePositionAt", () => {
     positions.set("a", newPos);
     const sorted = [...positions.entries()].sort((x, y) => x[1] - y[1]);
     expect(sorted.map(([id]) => id)).toEqual(["b", "a", "c"]);
+  });
+});
+
+describe("neighborColumnMove", () => {
+  const columns = (...positions: number[]): Positioned[] =>
+    positions.map((position, index) => ({ id: "abc"[index]!, position }));
+
+  // The order after the move is applied the way the board applies it.
+  function order(list: Positioned[], id: string, direction: "left" | "right") {
+    const move = neighborColumnMove(list, id, direction);
+    if (!move) return null;
+    return list
+      .map((c) =>
+        c.id === move.columnId ? { ...c, position: move.position } : c,
+      )
+      .sort((a, b) => a.position - b.position || a.id.localeCompare(b.id))
+      .map((c) => c.id)
+      .join("");
+  }
+
+  it("swaps a column with its neighbor", () => {
+    expect(order(columns(0, 1, 2), "b", "left")).toBe("bac");
+    expect(order(columns(0, 1, 2), "b", "right")).toBe("acb");
+  });
+
+  it("swaps two columns with tied positions, either way", () => {
+    expect(order(columns(1, 1), "a", "right")).toBe("ba");
+    expect(order(columns(1, 1), "b", "left")).toBe("ba");
+  });
+
+  it("swaps one step among three tied columns", () => {
+    expect(order(columns(1, 1, 1), "c", "left")).toBe("acb");
+    expect(order(columns(1, 1, 1), "b", "right")).toBe("acb");
+    expect(order(columns(1, 1, 1), "a", "right")).toBe("bac");
+    expect(order(columns(1, 1, 1), "b", "left")).toBe("bac");
+  });
+
+  it("moves further when one step cannot be expressed", () => {
+    const tied = [..."abcd"].map((id) => ({ id, position: 1 }));
+    expect(order(tied, "c", "left")).toBe("cabd");
+  });
+
+  it("has nowhere to go past either end", () => {
+    expect(neighborColumnMove(columns(0, 1), "a", "left")).toBeNull();
+    expect(neighborColumnMove(columns(0, 1), "b", "right")).toBeNull();
+    expect(neighborColumnMove(columns(0, 1), "missing", "left")).toBeNull();
   });
 });

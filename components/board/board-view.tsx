@@ -32,7 +32,10 @@ import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { ActivityFeed } from "@/components/board/activity-feed";
 import { ConnectionBanner } from "@/components/board/connection-banner";
 import { deleteColumn } from "@/lib/columns/actions";
-import { calculatePositionAt } from "@/lib/columns/position";
+import {
+  calculatePositionAt,
+  neighborColumnMove,
+} from "@/lib/columns/position";
 import { computeCardMove, neighborMove } from "@/lib/cards/position";
 import { useBoardMoves } from "@/lib/board/useBoardMoves";
 import { useBoardRealtime } from "@/lib/realtime/useBoardRealtime";
@@ -352,14 +355,12 @@ export function BoardView({
   }
 
   function handleMoveColumn(columnId: string, direction: "left" | "right") {
-    const { columns } = useBoardStore.getState();
-    const currentIndex = columns.findIndex((c) => c.id === columnId);
-    if (currentIndex === -1) return;
-
-    moveColumnToIndex(
+    const move = neighborColumnMove(
+      useBoardStore.getState().columns,
       columnId,
-      direction === "left" ? currentIndex - 1 : currentIndex + 1,
+      direction,
     );
+    if (move) void moveColumnTo(move.columnId, move.position);
   }
 
   const pendingDeleteCount = pendingDelete
