@@ -26,6 +26,7 @@ export function TitleField({ card }: { card: CardRow }) {
         onChange={(event) => setDraft(event.target.value)}
         onKeyDown={(event) => {
           if (event.key === "Enter") {
+            if (event.nativeEvent.isComposing) return;
             event.preventDefault();
             void save();
           } else if (event.key === "Escape") {

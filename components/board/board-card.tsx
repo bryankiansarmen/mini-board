@@ -24,6 +24,9 @@ export function BoardCard({
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(board.title);
+  // The title the edit started from. A teammate can change the board's while the
+  // input is open, and text nobody touched must not undo that.
+  const startTitle = useRef(board.title);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   // Removing the focused input blurs it, which must not save once the rename
@@ -44,6 +47,7 @@ export function BoardCard({
 
   function startEditing() {
     canSubmit.current = true;
+    startTitle.current = board.title;
     setTitle(board.title);
     setError(null);
     setEditing(true);
@@ -62,7 +66,7 @@ export function BoardCard({
       setError("Board title is required.");
       return;
     }
-    if (trimmed === board.title) {
+    if (trimmed === startTitle.current) {
       stopEditing();
       return;
     }
@@ -108,9 +112,11 @@ export function BoardCard({
             autoFocus
             value={title}
             maxLength={80}
+            readOnly={pending}
             onChange={(event) => setTitle(event.target.value)}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
+                if (event.nativeEvent.isComposing) return;
                 // Saving can move focus to the menu trigger before the key press
                 // ends, and the same Enter would then open the menu.
                 event.preventDefault();

@@ -114,6 +114,7 @@ export function LabelsField({
               onChange={(event) => setInput(event.target.value)}
               onKeyDown={(event) => {
                 if (event.key === "Enter") {
+                  if (event.nativeEvent.isComposing) return;
                   event.preventDefault();
                   event.currentTarget.blur();
                 } else if (event.key === "Escape") {

@@ -220,11 +220,14 @@ test("a rename is dropped on Escape and keeps its text on failure", async ({
   await chooseFromMenu(page, "Original", "Rename");
   await input.fill("Unsaved");
   await input.press("Enter");
-  await (await actions.next()).abort();
+  const first = await actions.next();
+  await expect(input).toHaveAttribute("readonly");
+  await first.abort();
   await expect(
     page.getByRole("alert").filter({ hasText: "Couldn't save" }),
   ).toBeVisible();
   await expect(input).toHaveValue("Unsaved");
+  await expect(input).not.toHaveAttribute("readonly");
 
   await input.press("Enter");
   await (await actions.next()).continue();
@@ -235,6 +238,38 @@ test("a rename is dropped on Escape and keeps its text on failure", async ({
   ).toBeFocused();
   await expect(page.getByRole("menu")).toHaveCount(0);
   expect(actions.seen()).toBe(2);
+});
+
+test("leaving an untouched rename keeps a teammate's rename", async ({
+  page,
+}) => {
+  await setUpBoards(page, ["First", "Second"]);
+  const other = await page.context().newPage();
+  await other.goto(page.url());
+  const actions = await holdServerActions(page);
+  const input = page.getByLabel("Rename board");
+
+  // The page that answers this move brings the teammate's title.
+  await chooseFromMenu(page, "Second", "Move earlier");
+  await chooseFromMenu(page, "First", "Rename");
+  await chooseFromMenu(other, "First", "Rename");
+  await other.getByLabel("Rename board").fill("Teammate's");
+  await other.getByLabel("Rename board").press("Enter");
+  await expect(
+    other.getByRole("link", { name: "Teammate's", exact: true }),
+  ).toBeVisible();
+  const saved = page.waitForResponse((response) =>
+    Boolean(response.request().headers()["next-action"]),
+  );
+  await (await actions.next()).continue();
+  await (await saved).finished();
+  await page.waitForTimeout(1000);
+
+  await input.press("Tab");
+  await expect(input).toHaveCount(0);
+  await expect(boardTitles(page)).toHaveText(["Second", "Teammate's"]);
+  await page.waitForTimeout(500);
+  expect(actions.seen()).toBe(1);
 });
 
 test("owner can create, rename, and delete a board", async ({ browser }) => {

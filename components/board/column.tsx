@@ -60,6 +60,9 @@ export function Column({
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(column.title);
+  // The title the edit started from. A teammate can change the column's while
+  // the input is open, and text nobody touched must not undo that.
+  const startTitle = useRef(column.title);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
   const [cardToDelete, setCardToDelete] = useState<CardRow | null>(null);
@@ -109,6 +112,7 @@ export function Column({
     : { ref: setActivatorNodeRef, ...attributes, ...listeners };
 
   function startEditing() {
+    startTitle.current = column.title;
     setTitle(column.title);
     setError(null);
     setEditing(true);
@@ -124,6 +128,10 @@ export function Column({
     const trimmed = title.trim();
     if (!trimmed) {
       setError("Column title is required.");
+      return;
+    }
+    if (trimmed === startTitle.current) {
+      cancelEditing();
       return;
     }
 
@@ -188,6 +196,7 @@ export function Column({
                 onKeyDown={(event) => {
                   event.stopPropagation();
                   if (event.key === "Enter") {
+                    if (event.nativeEvent.isComposing) return;
                     submitRename();
                   } else if (event.key === "Escape") {
                     cancelEditing();

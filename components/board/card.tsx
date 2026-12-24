@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { updateCard } from "@/lib/cards/actions";
@@ -47,6 +47,9 @@ export function Card({
 }) {
   const [editing, setEditing] = useState(false);
   const [title, setTitle] = useState(card.title);
+  // The title the edit started from. A teammate can change the card's while the
+  // input is open, and text nobody touched must not undo that.
+  const startTitle = useRef(card.title);
   const [error, setError] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
@@ -121,6 +124,7 @@ export function Card({
   ];
 
   function startEditing() {
+    startTitle.current = card.title;
     setTitle(card.title);
     setError(null);
     setEditing(true);
@@ -136,6 +140,10 @@ export function Card({
     const trimmed = title.trim();
     if (!trimmed) {
       setError("Card title is required.");
+      return;
+    }
+    if (trimmed === startTitle.current) {
+      cancelEditing();
       return;
     }
 
@@ -189,6 +197,7 @@ export function Card({
             onKeyDown={(event) => {
               event.stopPropagation();
               if (event.key === "Enter") {
+                if (event.nativeEvent.isComposing) return;
                 submitRename();
               } else if (event.key === "Escape") {
                 cancelEditing();

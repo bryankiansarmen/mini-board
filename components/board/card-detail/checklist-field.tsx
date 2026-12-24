@@ -241,6 +241,7 @@ export function ChecklistField({ cardId }: { cardId: string }) {
           }}
           onKeyDown={(event) => {
             if (event.key === "Enter") {
+              if (event.nativeEvent.isComposing) return;
               event.preventDefault();
               addItem();
             }
