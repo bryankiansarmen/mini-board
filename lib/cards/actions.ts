@@ -14,6 +14,7 @@ import {
 } from "@/lib/cards/service";
 import { logActivity } from "@/lib/activity/log";
 import type { Positioned } from "@/lib/columns/position";
+import type { CardRow } from "@/types";
 
 export type CardFormState = {
   error?: string;
@@ -169,7 +170,7 @@ export async function moveCard(
   cardId: string,
   toColumnId: string,
   newPosition: number,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; card?: CardRow }> {
   if (!Number.isFinite(newPosition)) {
     return { error: "Card position must be a number." };
   }
@@ -214,10 +215,12 @@ export async function moveCard(
     return { error: "Cannot move a card across boards." };
   }
 
-  const { error: updateError } = await supabase
+  const { data: moved, error: updateError } = await supabase
     .from("cards")
     .update({ column_id: toColumnId, position: newPosition })
-    .eq("id", cardId);
+    .eq("id", cardId)
+    .select("*")
+    .maybeSingle();
 
   if (updateError) {
     return { error: updateError.message ?? "Failed to move card." };
@@ -238,7 +241,7 @@ export async function moveCard(
   }
 
   revalidatePath(`/boards/${sourceColumn.board_id}`);
-  return {};
+  return moved ? { card: moved } : {};
 }
 
 // Re-normalizes a column's card positions to whole-integer spacing when its

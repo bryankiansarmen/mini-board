@@ -4,7 +4,15 @@ import { reorderColumn } from "@/lib/columns/actions";
 
 // A client that finds every row and records what is written.
 const { update, supabase } = vi.hoisted(() => {
-  const update = vi.fn(() => ({ eq: async () => ({ error: null }) }));
+  const update = vi.fn(() => ({
+    eq: () => {
+      const result = { data: null, error: null };
+      return {
+        select: () => ({ maybeSingle: async () => result }),
+        then: (resolve: (value: typeof result) => void) => resolve(result),
+      };
+    },
+  }));
   const row = { board_id: "b", column_id: "c", title: "T" };
   const select = () => ({
     eq: () => ({ maybeSingle: async () => ({ data: row }) }),
