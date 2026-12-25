@@ -87,6 +87,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run build`            | Build the production bundle                                       |
 | `npm run start`            | Run the production server                                         |
 | `npm run lint`             | Run ESLint check                                                  |
+| `npm run format`           | Format all files with Prettier                                    |
 | `npm run typecheck`        | Run TypeScript type checking (`tsc --noEmit`)                     |
 | `npm run test`             | Run unit tests with Vitest                                        |
 | `npm run test:unit`        | Run unit test suite                                               |
@@ -131,7 +132,7 @@ types/                      → domain types mirroring Supabase schema
 
 ## Testing & Quality Verification
 
-Local verification is enforced before merging or deploying:
+GitHub Actions checks formatting, linting, types, unit tests, the build, dependencies and secrets on every pull request. The integration and E2E tests need local Supabase, so run them before merging:
 
 - **Unit tests**: `npm run test:unit`
 - **Integration tests**: `npm run test:integration` (tests RLS policies & service queries against local Supabase)
