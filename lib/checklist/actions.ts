@@ -24,7 +24,10 @@ export async function createChecklistItem(
   }
   const { supabase } = context;
 
-  const result = await createChecklistItemService(supabase, { cardId, content });
+  const result = await createChecklistItemService(supabase, {
+    cardId,
+    content,
+  });
   if (!result.ok) {
     return { error: result.error };
   }

@@ -13,12 +13,7 @@ import {
 } from "@/components/board/card-meta";
 import { SAVE_FAILED } from "@/lib/shared/messages";
 import { ActionMenu } from "@/components/ui/action-menu";
-import type {
-  CardBadges,
-  CardRow,
-  ColumnRow,
-  MemberListItem,
-} from "@/types";
+import type { CardBadges, CardRow, ColumnRow, MemberListItem } from "@/types";
 
 export function Card({
   card,
@@ -71,13 +66,8 @@ export function Card({
     return () => onRenaming(card.id, false);
   }, [editing, card.id, onRenaming]);
 
-  const {
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: card.id });
+  const { listeners, setNodeRef, transform, transition, isDragging } =
+    useSortable({ id: card.id });
 
   const style = {
     transform: CSS.Transform.toString(transform),

@@ -1,6 +1,9 @@
 export default function WorkspacesLoading() {
   return (
-    <main className="flex min-h-full flex-1 flex-col" aria-label="Loading workspaces">
+    <main
+      className="flex min-h-full flex-1 flex-col"
+      aria-label="Loading workspaces"
+    >
       {/* Top accent loading bar */}
       <div className="h-1 w-full overflow-hidden bg-[var(--color-surface-raised)]">
         <div className="h-full w-1/3 animate-[pulse_1s_infinite] bg-[var(--color-accent)]" />

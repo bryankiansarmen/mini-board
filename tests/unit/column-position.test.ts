@@ -58,9 +58,7 @@ describe("calculatePositionAt", () => {
     const ordered = [cols[1], cols[0], cols[2]];
     const newPos = calculatePositionAt(ordered, 1);
     // b stays at 1, a takes 1.5, c stays at 2 -> no ties.
-    const positions = new Map(
-      ordered.map((c) => [c.id, c.position]),
-    );
+    const positions = new Map(ordered.map((c) => [c.id, c.position]));
     positions.set("a", newPos);
     const sorted = [...positions.entries()].sort((x, y) => x[1] - y[1]);
     expect(sorted.map(([id]) => id)).toEqual(["b", "a", "c"]);

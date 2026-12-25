@@ -1,6 +1,5 @@
 "use client";
 
-
 import { useState } from "react";
 import { createRespacingGate } from "@/lib/board/respacingGate";
 import { moveCard, renormalizeCardPositions } from "@/lib/cards/actions";
@@ -20,8 +19,7 @@ import {
 import type { CardRow, ColumnRow } from "@/types";
 
 const CARD_MOVE_FAILED = "Couldn't move card. Your change was reverted.";
-const COLUMN_MOVE_FAILED =
-  "Couldn't reorder column. Your change was reverted.";
+const COLUMN_MOVE_FAILED = "Couldn't reorder column. Your change was reverted.";
 
 // A Server Action reports failure either by returning an error or, when the
 // request itself fails, by throwing.
@@ -69,7 +67,6 @@ export function useBoardMoves({
   onColumnsChange: (c: ColumnRow[]) => void;
   onError: (message: string) => void;
 }) {
-
   const [cardRespacing] = useState(createRespacingGate);
   const [columnRespacing] = useState(createRespacingGate);
 

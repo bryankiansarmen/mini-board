@@ -1,5 +1,8 @@
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import { formatActivityMessage, formatRelativeTime } from "@/lib/activity/format";
+import {
+  formatActivityMessage,
+  formatRelativeTime,
+} from "@/lib/activity/format";
 import type { ActivityLogRow } from "@/types";
 
 function activity(
@@ -41,7 +44,10 @@ describe("formatActivityMessage", () => {
 
   it("formats card_deleted", () => {
     const msg = formatActivityMessage(
-      activity("card_deleted", { cardTitle: "Old task", columnTitle: "Archived" }),
+      activity("card_deleted", {
+        cardTitle: "Old task",
+        columnTitle: "Archived",
+      }),
       "carol@example.com",
     );
     expect(msg).toBe('carol@example.com deleted "Old task" from Archived');

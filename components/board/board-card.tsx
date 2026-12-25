@@ -149,7 +149,10 @@ export function BoardCard({
             {board.title}
           </Link>
           <div ref={menuRef} className="relative flex shrink-0 gap-0.5">
-            <ActionMenu label={`Actions for ${board.title}`} items={menuItems} />
+            <ActionMenu
+              label={`Actions for ${board.title}`}
+              items={menuItems}
+            />
             {canManage && (
               <button
                 type="button"

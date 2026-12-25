@@ -21,8 +21,7 @@ export type ActivityMetadata = {
 };
 
 export type ActivityResult =
-  | { ok: true; activity: ActivityLogRow }
-  | { ok: false; error: string };
+  { ok: true; activity: ActivityLogRow } | { ok: false; error: string };
 
 // Inserts an activity log entry. The caller must be authenticated; RLS enforces
 // actor_id = auth.uid() and workspace membership on the board. Best-effort: if

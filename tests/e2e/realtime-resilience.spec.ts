@@ -16,7 +16,9 @@ const BANNER = "Lost connection to MiniBoard — reconnecting…";
 test.describe.configure({ timeout: 90_000 });
 
 async function deleteCardAs(page: Page, title: string) {
-  await page.getByRole("button", { name: `Delete ${title}`, exact: true }).click();
+  await page
+    .getByRole("button", { name: `Delete ${title}`, exact: true })
+    .click();
   await page.getByRole("button", { name: "Delete card" }).click();
 }
 
@@ -82,16 +84,21 @@ function deletedNotice(page: Page) {
 }
 
 test("a deleted card disappears for a teammate", async ({ browser }) => {
-  const { owner, member, ownerContext, memberContext } =
-    await setupSharedBoard(browser, ["To Do"]);
+  const { owner, member, ownerContext, memberContext } = await setupSharedBoard(
+    browser,
+    ["To Do"],
+  );
   await addCard(owner, "To Do", "Short Lived");
   await expect(member.getByText("Short Lived", { exact: true })).toBeVisible();
 
   await deleteCardAs(owner, "Short Lived");
 
-  await expect(member.getByText("Short Lived", { exact: true })).toHaveCount(0, {
-    timeout: 15_000,
-  });
+  await expect(member.getByText("Short Lived", { exact: true })).toHaveCount(
+    0,
+    {
+      timeout: 15_000,
+    },
+  );
   await expect(deletedNotice(member)).toHaveCount(0);
 
   await ownerContext.close();
@@ -99,8 +106,10 @@ test("a deleted card disappears for a teammate", async ({ browser }) => {
 });
 
 test("a deleted column disappears for a teammate", async ({ browser }) => {
-  const { owner, member, ownerContext, memberContext } =
-    await setupSharedBoard(browser, ["To Do", "Doomed"]);
+  const { owner, member, ownerContext, memberContext } = await setupSharedBoard(
+    browser,
+    ["To Do", "Doomed"],
+  );
 
   await deleteColumnAs(owner, "Doomed");
 
@@ -198,8 +207,10 @@ for (const { route, remove } of [
 }
 
 test("recovers changes missed while disconnected", async ({ browser }) => {
-  const { owner, member, ownerContext, memberContext } =
-    await setupSharedBoard(browser, ["To Do"]);
+  const { owner, member, ownerContext, memberContext } = await setupSharedBoard(
+    browser,
+    ["To Do"],
+  );
 
   const realtime = await controlRealtime(member);
   await member.reload();
@@ -232,8 +243,10 @@ test("recovers changes missed while disconnected", async ({ browser }) => {
 test("recovers changes missed before the first connection", async ({
   browser,
 }) => {
-  const { owner, member, ownerContext, memberContext } =
-    await setupSharedBoard(browser, ["To Do"]);
+  const { owner, member, ownerContext, memberContext } = await setupSharedBoard(
+    browser,
+    ["To Do"],
+  );
 
   const realtime = await controlRealtime(member);
   await realtime.block();

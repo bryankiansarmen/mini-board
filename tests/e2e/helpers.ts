@@ -62,9 +62,7 @@ export async function addCard(page: Page, heading: string, title: string) {
   await root.getByLabel("Card title").fill(title);
   await root.getByRole("button", { name: "+ Add card" }).click();
   await expect(root.getByText(title, { exact: true })).toBeVisible();
-  await expect(
-    root.getByRole("button", { name: "+ Add card" }),
-  ).toBeEnabled();
+  await expect(root.getByRole("button", { name: "+ Add card" })).toBeEnabled();
 }
 
 async function createWorkspaceBoard(

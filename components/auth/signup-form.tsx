@@ -58,7 +58,9 @@ export function SignupForm({ next }: { next?: string }) {
             minLength={6}
             className="w-full rounded-md border border-[var(--color-border)] bg-[var(--color-surface)] px-3 py-2 text-sm text-[var(--color-text-primary)] placeholder:text-[var(--color-text-secondary)] focus:border-[var(--color-accent)] focus-visible:outline-2 focus-visible:outline-[var(--color-accent)]"
           />
-          <p className="text-xs text-[var(--color-text-secondary)]">At least 6 characters.</p>
+          <p className="text-xs text-[var(--color-text-secondary)]">
+            At least 6 characters.
+          </p>
         </div>
 
         {error && (

@@ -26,7 +26,10 @@ export async function PATCH(
     workspaceId = String(body?.workspaceId ?? "");
     role = String(body?.role ?? "");
   } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body." },
+      { status: 400 },
+    );
   }
 
   if (!workspaceId || !role) {
@@ -44,7 +47,10 @@ export async function PATCH(
   });
 
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status },
+    );
   }
 
   return NextResponse.json({ userId: result.userId, role: result.role });

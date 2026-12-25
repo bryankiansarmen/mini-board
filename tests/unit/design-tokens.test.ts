@@ -152,6 +152,8 @@ test("every color variable in use is defined", () => {
 test("no foreground is fixed to white", () => {
   expect(sources.length).toBeGreaterThan(0);
   expect(
-    sources.filter(({ text }) => /\btext-white\b/.test(text)).map((s) => s.file),
+    sources
+      .filter(({ text }) => /\btext-white\b/.test(text))
+      .map((s) => s.file),
   ).toEqual([]);
 });

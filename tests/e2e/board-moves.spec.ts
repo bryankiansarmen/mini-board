@@ -101,11 +101,7 @@ test("reordering within a column shows immediately", async ({ page }) => {
   });
   const hold = await holdServerActions(page);
 
-  await dragCardTo(
-    page,
-    "Three",
-    page.getByText("One", { exact: true }),
-  );
+  await dragCardTo(page, "Three", page.getByText("One", { exact: true }));
 
   await expect(cardTitles(page, "To Do")).toHaveText(["Three", "One", "Two"]);
   await hold.releaseNext();
@@ -121,7 +117,6 @@ test("a card just added takes drops, and so do the gap and the space around it",
     Doing: ["Mover"],
   });
   const card = (title: string) => page.getByText(title, { exact: true });
-
 
   // A copy of the dropped card glides into place, and cards measured before it
   // has gone may still be moving themselves.
@@ -166,10 +161,7 @@ test("a card just added takes drops, and so do the gap and the space around it",
     column(page, "Doing").getByRole("button", { name: "+ Add card" }),
   );
   await expect(cardTitles(page, "Doing")).toHaveText(["Three", "Mover"]);
-  await dropOn(
-    "Mover",
-    page.getByRole("heading", { level: 3, name: "To Do" }),
-  );
+  await dropOn("Mover", page.getByRole("heading", { level: 3, name: "To Do" }));
   await expect(cardTitles(page, "To Do")).toHaveText(["Mover", "One", "Two"]);
 });
 
@@ -291,8 +283,7 @@ test("a second move stays put while the first one saves", async ({ page }) => {
   await expect(cardTitles(page, "Done")).toHaveText(["A", "B"]);
 
   const saved = page.waitForResponse(
-    (response) =>
-      response.request().headers()["next-action"] !== undefined,
+    (response) => response.request().headers()["next-action"] !== undefined,
   );
   await hold.releaseNext();
   await (await saved).finished();

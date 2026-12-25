@@ -14,16 +14,12 @@ test("signs up, lands on /workspaces, and stays logged in after reload", async (
   await page.getByRole("button", { name: "Sign up" }).click();
 
   await expect(page).toHaveURL(/\/workspaces/);
-  await expect(
-    page.getByText(`Signed in as ${email}`),
-  ).toBeVisible();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 
   await page.reload();
 
   await expect(page).toHaveURL(/\/workspaces/);
-  await expect(
-    page.getByText(`Signed in as ${email}`),
-  ).toBeVisible();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 });
 
 test("logs in again after signing out", async ({ page }) => {
@@ -44,9 +40,7 @@ test("logs in again after signing out", async ({ page }) => {
   await page.getByRole("button", { name: "Log in" }).click();
 
   await expect(page).toHaveURL(/\/workspaces/);
-  await expect(
-    page.getByText(`Signed in as ${email}`),
-  ).toBeVisible();
+  await expect(page.getByText(`Signed in as ${email}`)).toBeVisible();
 });
 
 test("redirects an unauthenticated user away from /workspaces", async ({
@@ -71,9 +65,7 @@ test("returns to the requested page after login", async ({ page }) => {
 
   await page.context().clearCookies();
   await page.goto(boardPath);
-  await expect(page).toHaveURL(
-    `/login?next=${encodeURIComponent(boardPath)}`,
-  );
+  await expect(page).toHaveURL(`/login?next=${encodeURIComponent(boardPath)}`);
 
   // The destination has to survive switching between the two forms.
   await page.getByRole("link", { name: "Sign up" }).click();

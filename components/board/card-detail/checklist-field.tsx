@@ -58,15 +58,15 @@ export function ChecklistField({ cardId }: { cardId: string }) {
   }
 
   // Puts a row this client just wrote in the list, in case no live echo does.
-  const upsert =
-    (item: ChecklistItemRow) => (current: ChecklistItemRow[]) =>
-      reconcileChecklistItems(current, {
-        eventType: "UPDATE",
-        new: item,
-      } as RealtimePostgresChangesPayload<ChecklistItemRow>);
+  const upsert = (item: ChecklistItemRow) => (current: ChecklistItemRow[]) =>
+    reconcileChecklistItems(current, {
+      eventType: "UPDATE",
+      new: item,
+    } as RealtimePostgresChangesPayload<ChecklistItemRow>);
 
   const completed = items.filter(isComplete).length;
-  const showCountdown = input.length > MAX_CHECKLIST_CONTENT_LENGTH - COUNTDOWN_THRESHOLD;
+  const showCountdown =
+    input.length > MAX_CHECKLIST_CONTENT_LENGTH - COUNTDOWN_THRESHOLD;
 
   function addItem() {
     const trimmed = input.trim();

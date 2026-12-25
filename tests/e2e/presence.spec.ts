@@ -3,10 +3,7 @@ import { joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 
-async function signUp(
-  page: import("@playwright/test").Page,
-  email: string,
-) {
+async function signUp(page: import("@playwright/test").Page, email: string) {
   await page.goto("/signup");
   await page.getByLabel("Email").fill(email);
   await page.getByLabel("Password", { exact: true }).fill(password);
@@ -27,8 +24,7 @@ async function openBoardsPage(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  const link = page
-    .getByRole("link", { name: new RegExp(workspaceName) });
+  const link = page.getByRole("link", { name: new RegExp(workspaceName) });
   await link.waitFor({ state: "visible" });
   await link.click();
   await expect(page).toHaveURL(/\/workspaces\/.+\/boards/, { timeout: 10000 });
@@ -52,9 +48,7 @@ async function generateInvite(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("button", { name: `Invite ${workspaceName}` })
-    .click();
+  await page.getByRole("button", { name: `Invite ${workspaceName}` }).click();
   const code = await page.getByTestId("invite-code").textContent();
   return code!;
 }

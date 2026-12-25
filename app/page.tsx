@@ -87,7 +87,8 @@ export default async function HomePage() {
 
           <p className="mx-auto mt-4 max-w-2xl text-base leading-relaxed text-[var(--color-text-secondary)] sm:text-lg">
             Organize work, track progress, and collaborate live. Drag-and-drop
-            card movement syncs instantaneously across every client browser session.
+            card movement syncs instantaneously across every client browser
+            session.
           </p>
 
           <div className="mt-8 flex flex-col justify-center gap-3 sm:flex-row">
@@ -281,7 +282,8 @@ export default async function HomePage() {
               Everything you need for seamless board management
             </h2>
             <p className="mx-auto mt-2 max-w-xl text-center text-sm text-[var(--color-text-secondary)]">
-              Built with modern performance standards and strict security bounds.
+              Built with modern performance standards and strict security
+              bounds.
             </p>
 
             <div className="mt-12 grid gap-8 sm:grid-cols-2 lg:grid-cols-4">
@@ -306,7 +308,8 @@ export default async function HomePage() {
                   Sub-Second Sync
                 </h3>
                 <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                  Postgres changes broadcast instantly to connected clients so everyone stays on the exact same page.
+                  Postgres changes broadcast instantly to connected clients so
+                  everyone stays on the exact same page.
                 </p>
               </div>
 
@@ -336,7 +339,8 @@ export default async function HomePage() {
                   Optimistic DnD
                 </h3>
                 <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                  Drag and drop cards or columns with zero delay. Automatic position re-normalization handles edge cases.
+                  Drag and drop cards or columns with zero delay. Automatic
+                  position re-normalization handles edge cases.
                 </p>
               </div>
 
@@ -362,7 +366,8 @@ export default async function HomePage() {
                   RLS Authorization
                 </h3>
                 <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                  Workspace membership authorization is enforced directly at the database layer via PostgreSQL RLS policies.
+                  Workspace membership authorization is enforced directly at the
+                  database layer via PostgreSQL RLS policies.
                 </p>
               </div>
 
@@ -391,7 +396,8 @@ export default async function HomePage() {
                   Card Detail Depth
                 </h3>
                 <p className="text-xs leading-relaxed text-[var(--color-text-secondary)]">
-                  Assignees, labels, due dates, interactive checklist items, comment threads, and per-board activity logs.
+                  Assignees, labels, due dates, interactive checklist items,
+                  comment threads, and per-board activity logs.
                 </p>
               </div>
             </div>
@@ -408,9 +414,7 @@ export default async function HomePage() {
             </span>
             <span>- Real-time collaborative task management</span>
           </div>
-          <div>
-            Built with Next.js 16, Supabase, Tailwind CSS & Zustand
-          </div>
+          <div>Built with Next.js 16, Supabase, Tailwind CSS & Zustand</div>
         </div>
       </footer>
     </div>

@@ -15,8 +15,8 @@ export function useTheme() {
       stored === "light" || stored === "dark"
         ? stored
         : window.matchMedia("(prefers-color-scheme: dark)").matches
-        ? "dark"
-        : "light";
+          ? "dark"
+          : "light";
 
     document.documentElement.setAttribute("data-theme", initial);
 

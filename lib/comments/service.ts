@@ -141,5 +141,9 @@ export async function deleteComment(
     return { ok: false, error: "You can only delete your own comment." };
   }
 
-  return { ok: true, comment: existing as CommentRow, boardId: resolved.boardId };
+  return {
+    ok: true,
+    comment: existing as CommentRow,
+    boardId: resolved.boardId,
+  };
 }

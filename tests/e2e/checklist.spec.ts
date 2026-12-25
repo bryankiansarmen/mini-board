@@ -26,11 +26,11 @@ async function openBoardsPage(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("link", { name: new RegExp(workspaceName) })
-    .click();
+  await page.getByRole("link", { name: new RegExp(workspaceName) }).click();
   await expect(page).toHaveURL(/\/workspaces\/.+\/boards/);
-  await expect(page.getByRole("button", { name: "Create board" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create board" }),
+  ).toBeVisible();
 }
 
 async function openBoard(
@@ -44,10 +44,7 @@ async function openBoard(
   ).toBeVisible();
 }
 
-async function addColumn(
-  page: import("@playwright/test").Page,
-  title: string,
-) {
+async function addColumn(page: import("@playwright/test").Page, title: string) {
   await page.getByLabel("Column title").fill(title);
   await page.getByRole("button", { name: "Create column" }).click();
   await expect(
@@ -71,9 +68,7 @@ async function generateInvite(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("button", { name: `Invite ${workspaceName}` })
-    .click();
+  await page.getByRole("button", { name: `Invite ${workspaceName}` }).click();
   const code = await page.getByTestId("invite-code").textContent();
   expect(code).toMatch(CODE_PATTERN);
   return code!;
@@ -241,9 +236,15 @@ test("a checklist item added in one context appears and toggles in another viewi
 
   // Owner adds an item; the member's open modal must reflect it via Realtime,
   // within a bounded wait and with no manual refresh.
-  await ownerDialog.getByLabel("Checklist item", { exact: true }).fill("Shared item");
-  await ownerDialog.getByLabel("Checklist item", { exact: true }).press("Enter");
-  await expect(ownerDialog.getByText("Shared item", { exact: true })).toBeVisible();
+  await ownerDialog
+    .getByLabel("Checklist item", { exact: true })
+    .fill("Shared item");
+  await ownerDialog
+    .getByLabel("Checklist item", { exact: true })
+    .press("Enter");
+  await expect(
+    ownerDialog.getByText("Shared item", { exact: true }),
+  ).toBeVisible();
 
   await expect(
     memberDialog.getByText("Shared item", { exact: true }),

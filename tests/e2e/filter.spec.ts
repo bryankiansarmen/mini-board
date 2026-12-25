@@ -96,7 +96,10 @@ test("filters by assignee and due date, and resets on reload", async ({
 test("text with no match says so in each column until cleared", async ({
   page,
 }) => {
-  await setUpBoard(page, ["To Do", "Done"], { "To Do": ["One"], Done: ["Two"] });
+  await setUpBoard(page, ["To Do", "Done"], {
+    "To Do": ["One"],
+    Done: ["Two"],
+  });
 
   await search(page).fill("nothing like this");
   for (const heading of ["To Do", "Done"]) {

@@ -4,10 +4,7 @@ import { useEffect, useState } from "react";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { latestActivities } from "@/lib/activity/queries";
 import { createClient } from "@/lib/supabase/client";
-import {
-  mergeActivities,
-  reconcileActivities,
-} from "@/lib/realtime/reconcile";
+import { mergeActivities, reconcileActivities } from "@/lib/realtime/reconcile";
 import { subscribeToTables } from "@/lib/realtime/subscribe";
 import {
   formatActivityMessage,
@@ -95,7 +92,11 @@ export function ActivityFeed({
           Activity
         </h3>
       </div>
-      <div className="flex-1 overflow-y-auto px-4 py-2" role="log" aria-label="Activity feed">
+      <div
+        className="flex-1 overflow-y-auto px-4 py-2"
+        role="log"
+        aria-label="Activity feed"
+      >
         {activities.length === 0 && (
           <p className="py-8 text-center text-xs text-[var(--color-text-secondary)]">
             No activity yet.

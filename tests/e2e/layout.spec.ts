@@ -166,9 +166,7 @@ test("every signed-in page has one heading, a theme toggle and sign out", async 
     await expect(
       page.getByRole("button", { name: /Switch to .+ mode/ }),
     ).toBeVisible();
-    await expect(
-      page.getByRole("button", { name: "Sign out" }),
-    ).toBeVisible();
+    await expect(page.getByRole("button", { name: "Sign out" })).toBeVisible();
   }
 
   const crumbs = page.getByRole("navigation", { name: "Breadcrumb" });

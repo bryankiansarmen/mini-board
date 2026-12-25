@@ -2,7 +2,10 @@ import { describe, expect, it, vi } from "vitest";
 import { miniBoardDatabase } from "../e2e/database-guard";
 
 const local = "http://127.0.0.1:1234";
-const lists = (...names: string[]) => () => names;
+const lists =
+  (...names: string[]) =>
+  () =>
+    names;
 
 describe("miniBoardDatabase", () => {
   it.each([

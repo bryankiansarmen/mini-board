@@ -24,11 +24,17 @@ export async function DELETE(
     const body = await request.json();
     workspaceId = String(body?.workspaceId ?? "");
   } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body." },
+      { status: 400 },
+    );
   }
 
   if (!workspaceId) {
-    return NextResponse.json({ error: "workspaceId is required." }, { status: 400 });
+    return NextResponse.json(
+      { error: "workspaceId is required." },
+      { status: 400 },
+    );
   }
 
   const result = await removeMember(createServiceClient(), {
@@ -38,7 +44,10 @@ export async function DELETE(
   });
 
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status },
+    );
   }
 
   return NextResponse.json({ removed: true });

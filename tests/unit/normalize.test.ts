@@ -49,11 +49,7 @@ describe("writtenPositions", () => {
 
 describe("renormalizePositions", () => {
   it("maps items to whole-integer spacing in position order", () => {
-    const items = [
-      item("a", 2.5),
-      item("b", 0.125),
-      item("c", 1.25),
-    ];
+    const items = [item("a", 2.5), item("b", 0.125), item("c", 1.25)];
     expect(renormalizePositions(items)).toEqual([
       { id: "b", position: 0 },
       { id: "c", position: 1 },
@@ -62,11 +58,7 @@ describe("renormalizePositions", () => {
   });
 
   it("preserves relative order when positions are tied (stable sort)", () => {
-    const items = [
-      item("x", 1),
-      item("y", 1),
-      item("z", 1),
-    ];
+    const items = [item("x", 1), item("y", 1), item("z", 1)];
     // Ties keep their input order; re-normalization never reorders items.
     expect(renormalizePositions(items).map(({ id }) => id)).toEqual([
       "x",

@@ -51,10 +51,11 @@ export function CommentsField({
   const [pendingCommentId, setPendingCommentId] = useState<string | null>(null);
   const [saving, startTransition] = useTransition();
 
-  const showCountdown =
-    input.length > MAX_COMMENT_LENGTH - COUNTDOWN_THRESHOLD;
+  const showCountdown = input.length > MAX_COMMENT_LENGTH - COUNTDOWN_THRESHOLD;
 
-  const membersById = new Map(members.map((member) => [member.user_id, member]));
+  const membersById = new Map(
+    members.map((member) => [member.user_id, member]),
+  );
 
   // Joined into text, so that the effect runs only when the authors change.
   const unknownAuthors = [

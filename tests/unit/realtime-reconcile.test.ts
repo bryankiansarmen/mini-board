@@ -56,7 +56,7 @@ function cardPayload(
     schema: "public",
     table: "cards",
     commit_timestamp: "2026-01-01T00:00:00.000Z",
-    new: eventType === "DELETE" ? {} : row ?? {},
+    new: eventType === "DELETE" ? {} : (row ?? {}),
     old: eventType === "INSERT" ? {} : { id: row?.id ?? "" },
     errors: [],
   } as RealtimePostgresChangesPayload<CardRow>;
@@ -71,7 +71,7 @@ function columnPayload(
     schema: "public",
     table: "columns",
     commit_timestamp: "2026-01-01T00:00:00.000Z",
-    new: eventType === "DELETE" ? {} : row ?? {},
+    new: eventType === "DELETE" ? {} : (row ?? {}),
     old: eventType === "INSERT" ? {} : { id: row?.id ?? "" },
     errors: [],
   } as RealtimePostgresChangesPayload<ColumnRow>;
@@ -101,7 +101,7 @@ function checklistPayload(
     schema: "public",
     table: "checklist_items",
     commit_timestamp: "2026-01-01T00:00:00.000Z",
-    new: eventType === "DELETE" ? {} : row ?? {},
+    new: eventType === "DELETE" ? {} : (row ?? {}),
     old: eventType === "INSERT" ? {} : { id: row?.id ?? "" },
     errors: [],
   } as RealtimePostgresChangesPayload<ChecklistItemRow>;
@@ -130,7 +130,7 @@ function commentPayload(
     schema: "public",
     table: "comments",
     commit_timestamp: "2026-01-01T00:00:00.000Z",
-    new: eventType === "DELETE" ? {} : row ?? {},
+    new: eventType === "DELETE" ? {} : (row ?? {}),
     old: eventType === "INSERT" ? {} : { id: row?.id ?? "" },
     errors: [],
   } as RealtimePostgresChangesPayload<CommentRow>;
@@ -144,7 +144,9 @@ describe("reconcileCardList", () => {
       cardPayload("INSERT", card("b", "col-2", 0)),
     );
     expect(next).toHaveLength(2);
-    expect(next.find((c) => c.id === "b")).toMatchObject({ column_id: "col-2" });
+    expect(next.find((c) => c.id === "b")).toMatchObject({
+      column_id: "col-2",
+    });
   });
 
   it("updates an existing card in place without duplicating it", () => {
@@ -155,7 +157,11 @@ describe("reconcileCardList", () => {
     );
     expect(next).toHaveLength(2);
     const moved = next.find((c) => c.id === "a");
-    expect(moved).toMatchObject({ column_id: "col-2", position: 2, title: "Moved" });
+    expect(moved).toMatchObject({
+      column_id: "col-2",
+      position: 2,
+      title: "Moved",
+    });
   });
 
   it("re-sorts the list by column then position after an insert", () => {
@@ -169,13 +175,19 @@ describe("reconcileCardList", () => {
 
   it("removes a card on delete", () => {
     const start = [card("a", "col-1", 0), card("b", "col-1", 1)];
-    const next = reconcileCardList(start, cardPayload("DELETE", card("a", "col-1", 0)));
+    const next = reconcileCardList(
+      start,
+      cardPayload("DELETE", card("a", "col-1", 0)),
+    );
     expect(next.map((c) => c.id)).toEqual(["b"]);
   });
 
   it("is a no-op when deleting an unknown id", () => {
     const start = [card("a", "col-1", 0)];
-    const next = reconcileCardList(start, cardPayload("DELETE", card("nope", "col-1", 0)));
+    const next = reconcileCardList(
+      start,
+      cardPayload("DELETE", card("nope", "col-1", 0)),
+    );
     expect(next).toEqual(start);
   });
 });
@@ -193,20 +205,29 @@ describe("reconcileColumnList", () => {
 
   it("removes a column on delete and keeps order", () => {
     const start = [column("a", "board-1", 0), column("b", "board-1", 1)];
-    const next = reconcileColumnList(start, columnPayload("DELETE", column("a", "board-1", 0)));
+    const next = reconcileColumnList(
+      start,
+      columnPayload("DELETE", column("a", "board-1", 0)),
+    );
     expect(next.map((c) => c.id)).toEqual(["b"]);
   });
 
   it("returns the same content when a delete targets an unknown id", () => {
     const start = [column("a", "board-1", 0)];
-    const next = reconcileColumnList(start, columnPayload("DELETE", column("nope", "board-1", 0)));
+    const next = reconcileColumnList(
+      start,
+      columnPayload("DELETE", column("nope", "board-1", 0)),
+    );
     expect(next).toEqual(start);
   });
 });
 
 describe("reconcileChecklistItems", () => {
   it("appends an item it has never seen, sorted by position", () => {
-    const start = [checklistItem("a", "card-1", 0), checklistItem("b", "card-1", 1)];
+    const start = [
+      checklistItem("a", "card-1", 0),
+      checklistItem("b", "card-1", 1),
+    ];
     const next = reconcileChecklistItems(
       start,
       checklistPayload("INSERT", checklistItem("c", "card-1", 1.5)),
@@ -263,7 +284,10 @@ describe("reconcileComments", () => {
     ];
     const next = reconcileComments(
       start,
-      commentPayload("INSERT", comment("c", "card-1", "2026-01-01T12:00:00.000Z")),
+      commentPayload(
+        "INSERT",
+        comment("c", "card-1", "2026-01-01T12:00:00.000Z"),
+      ),
     );
     expect(next.map((item) => item.id)).toEqual(["a", "c", "b"]);
   });
@@ -287,10 +311,7 @@ describe("reconcileComments", () => {
   });
 
   it("removes a comment on delete", () => {
-    const start = [
-      comment("a", "card-1"),
-      comment("b", "card-1"),
-    ];
+    const start = [comment("a", "card-1"), comment("b", "card-1")];
     const next = reconcileComments(
       start,
       commentPayload("DELETE", comment("a", "card-1")),
@@ -331,7 +352,7 @@ function activityPayload(
     schema: "public",
     table: "activity_log",
     commit_timestamp: "2026-01-01T00:00:00.000Z",
-    new: eventType === "DELETE" ? {} : row ?? {},
+    new: eventType === "DELETE" ? {} : (row ?? {}),
     old: eventType === "INSERT" ? {} : { id: row?.id ?? "" },
     errors: [],
   } as RealtimePostgresChangesPayload<ActivityLogRow>;

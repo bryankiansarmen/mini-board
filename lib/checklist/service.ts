@@ -171,5 +171,9 @@ export async function deleteChecklistItem(
     };
   }
 
-  return { ok: true, item: existing as ChecklistItemRow, boardId: resolved.boardId };
+  return {
+    ok: true,
+    item: existing as ChecklistItemRow,
+    boardId: resolved.boardId,
+  };
 }
