@@ -22,12 +22,15 @@ const CARD_MOVE_FAILED = "Couldn't move card. Your change was reverted.";
 const COLUMN_MOVE_FAILED = "Couldn't reorder column. Your change was reverted.";
 
 // A Server Action reports failure either by returning an error or, when the
-// request itself fails, by throwing.
-async function succeeded(action: () => Promise<{ error?: string }>) {
+// request itself fails, by throwing. Either way the result is null.
+async function save<T extends { error?: string }>(
+  action: () => Promise<T>,
+): Promise<T | null> {
   try {
-    return !(await action()).error;
+    const result = await action();
+    return result.error ? null : result;
   } catch {
-    return false;
+    return null;
   }
 }
 
@@ -91,10 +94,16 @@ export function useBoardMoves({
       .moveCardOptimistic(cardId, place.columnId, place.position);
     onCardsChange(useBoardStore.getState().cards);
 
-    const saved = await succeeded(() =>
+    const saved = await save(() =>
       moveCard(cardId, place.columnId, place.position),
     );
-    const revert = cardPlaces.settle(cardId, place, saved);
+    // Before settling, which stops guarding the card's place: from then on only
+    // its version tells that a late live event is older than this move.
+    if (saved?.card) {
+      useBoardStore.getState().applySavedCard(saved.card);
+      onCardsChange(useBoardStore.getState().cards);
+    }
+    const revert = cardPlaces.settle(cardId, place, saved !== null);
     if (revert) {
       useBoardStore
         .getState()
@@ -143,8 +152,8 @@ export function useBoardMoves({
     useBoardStore.getState().moveColumnOptimistic(columnId, position);
     onColumnsChange(useBoardStore.getState().columns);
 
-    const saved = await succeeded(() => reorderColumn(columnId, position));
-    const revert = columnPositions.settle(columnId, position, saved);
+    const saved = await save(() => reorderColumn(columnId, position));
+    const revert = columnPositions.settle(columnId, position, saved !== null);
     if (revert) {
       useBoardStore
         .getState()

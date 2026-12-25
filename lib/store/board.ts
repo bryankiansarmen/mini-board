@@ -26,7 +26,18 @@ export const cardPlaces = createPendingPlaces<CardPlace>(
 );
 export const columnPositions = createPendingPlaces<number>((a, b) => a === b);
 
-// Everything the server sends goes through one of these two.
+// Live events, renders and save responses arrive in any order, so a card can be
+// older than the one held. The database raises `updated_at` on every change.
+function isOlder(card: CardRow, held: CardRow) {
+  return Date.parse(card.updated_at) < Date.parse(held.updated_at);
+}
+
+// Every card the server sends goes through here, and every column through
+// `placeColumn`.
+function receiveCard(card: CardRow, held: CardRow | undefined): CardRow {
+  return held && isOlder(card, held) ? held : placeCard(card);
+}
+
 function placeCard(card: CardRow): CardRow {
   const { columnId, position } = cardPlaces.observe(card.id, {
     columnId: card.column_id,
@@ -57,6 +68,7 @@ type BoardCardsState = {
     attempted: CardPlace,
     previous: CardPlace,
   ) => void;
+  applySavedCard: (card: CardRow) => void;
   respaceCards: (columnId: string, positions: Positioned[]) => void;
   moveColumnOptimistic: (columnId: string, position: number) => void;
   revertColumnMove: (
@@ -73,7 +85,15 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
   cards: [],
   columns: [],
 
-  hydrateCards: (cards) => set({ cards: sortCards(cards.map(placeCard)) }),
+  hydrateCards: (cards) =>
+    set((state) => {
+      const held = new Map(state.cards.map((card) => [card.id, card]));
+      return {
+        cards: sortCards(
+          cards.map((card) => receiveCard(card, held.get(card.id))),
+        ),
+      };
+    }),
   hydrateColumns: (columns) =>
     set({ columns: sortColumns(columns.map(placeColumn)) }),
 
@@ -103,6 +123,16 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
                 position: previous.position,
               }
             : card,
+        ),
+      ),
+    })),
+
+  // A card deleted while it was being saved stays deleted.
+  applySavedCard: (saved) =>
+    set((state) => ({
+      cards: sortCards(
+        state.cards.map((card) =>
+          card.id === saved.id ? receiveCard(saved, card) : card,
         ),
       ),
     })),
@@ -162,7 +192,13 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
         state.cards,
         payload.eventType === "DELETE"
           ? payload
-          : { ...payload, new: placeCard(payload.new) },
+          : {
+              ...payload,
+              new: receiveCard(
+                payload.new,
+                state.cards.find((card) => card.id === payload.new.id),
+              ),
+            },
       ),
     })),
 

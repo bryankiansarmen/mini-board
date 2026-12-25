@@ -1,10 +1,11 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
 import {
   addCard,
   cardTitles,
   column,
   controlRealtime,
   createBoard,
+  nextSave,
   setupSharedBoard,
   signUp,
   waitForRealtime,
@@ -359,4 +360,56 @@ test("keeps the banner up when the columns change while disconnected", async ({
 
   await ownerContext.close();
   await memberContext.close();
+});
+
+test("a late live event does not undo a saved move", async ({ page }) => {
+  // Live card events are held back so that one can arrive after a later save.
+  let browserSide!: WebSocketRoute;
+  const held: (string | Buffer)[] = [];
+  await page.routeWebSocket(/realtime\/v1\/websocket/, (socket) => {
+    browserSide = socket;
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const text = message.toString();
+      if (
+        text.includes('"commit_timestamp"') &&
+        text.includes('"table":"cards"')
+      ) {
+        held.push(message);
+      } else {
+        socket.send(message);
+      }
+    });
+  });
+  await signUp(
+    page,
+    `e2e-late-${Date.now()}-${test.info().workerIndex}@example.com`,
+  );
+  await createBoard(page, { columns: ["To Do", "Done"] });
+  await waitForRealtime(page);
+
+  const inserted = () =>
+    held.find((message) => message.toString().includes('"INSERT"'));
+  await addCard(page, "To Do", "Draft");
+  await expect.poll(inserted).toBeTruthy();
+
+  const trigger = page.getByRole("button", {
+    name: "Actions for Draft",
+    exact: true,
+  });
+  await trigger.click();
+  const saved = nextSave(page);
+  await page
+    .getByRole("menuitem", { name: "Move to Done", exact: true })
+    .press("Enter");
+  await saved;
+  await expect(cardTitles(page, "Done")).toHaveText(["Draft"]);
+  await expect(trigger).toBeFocused();
+
+  browserSide.send(inserted()!);
+
+  // Nothing should change, so give the event time to be handled.
+  await page.waitForTimeout(500);
+  await expect(cardTitles(page, "Done")).toHaveText(["Draft"]);
+  await expect(trigger).toBeFocused();
 });

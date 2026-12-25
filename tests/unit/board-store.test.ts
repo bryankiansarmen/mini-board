@@ -192,6 +192,41 @@ describe("useBoardStore", () => {
     expect(useBoardStore.getState().cards).toHaveLength(2);
   });
 
+  describe("a card older than the one held", () => {
+    const at = (columnId: string, second: number): CardRow => ({
+      ...card("a", columnId, 0),
+      updated_at: `2026-01-01T00:00:0${second}.000Z`,
+    });
+    const columnOfA = () => store().cards.find((c) => c.id === "a")?.column_id;
+
+    it.each(["INSERT", "UPDATE"] as const)("is ignored: %s", (eventType) => {
+      store().hydrateCards([at("c1", 1)]);
+      store().applySavedCard(at("c2", 2));
+      store().reconcileCard(cardPayload(eventType, at("c1", 1)));
+      expect(columnOfA()).toBe("c2");
+    });
+
+    it("is ignored in a board loaded before the change", () => {
+      store().hydrateCards([at("c2", 2)]);
+      store().hydrateCards([at("c1", 1), card("b", "c1", 1)]);
+      expect(columnOfA()).toBe("c2");
+      expect(store().cards).toHaveLength(2);
+    });
+
+    it("is ignored when a save answers after a teammate's later move", () => {
+      store().hydrateCards([at("c1", 1)]);
+      store().reconcileCard(cardPayload("UPDATE", at("c3", 3)));
+      store().applySavedCard(at("c2", 2));
+      expect(columnOfA()).toBe("c3");
+    });
+  });
+
+  it("does not bring back a card deleted while it was being saved", () => {
+    store().hydrateCards([card("b", "c1", 0)]);
+    store().applySavedCard(card("a", "c2", 0));
+    expect(store().cards.map((c) => c.id)).toEqual(["b"]);
+  });
+
   it("reconciles a card DELETE via a Realtime payload", () => {
     useBoardStore
       .getState()
