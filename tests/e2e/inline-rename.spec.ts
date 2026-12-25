@@ -87,6 +87,8 @@ test("Enter while composing text does not submit", async ({ page }) => {
 
   await column(page, "To Do").getByText("A", { exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Card details" });
+  // The dialog focuses Close just after it opens. Typing sooner loses focus and saves.
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
   const title = dialog.getByLabel("Card title");
   await expectNoSubmit(title);
   await title.press("Escape");
