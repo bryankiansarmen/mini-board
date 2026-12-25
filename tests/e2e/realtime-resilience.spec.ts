@@ -362,8 +362,9 @@ test("keeps the banner up when the columns change while disconnected", async ({
   await memberContext.close();
 });
 
-test("a late live event does not undo a saved move", async ({ page }) => {
-  // Live card events are held back so that one can arrive after a later save.
+// Holds back the live events of one table, so that one can arrive after a later
+// save.
+async function holdLiveEvents(page: Page, table: string) {
   let browserSide!: WebSocketRoute;
   const held: (string | Buffer)[] = [];
   await page.routeWebSocket(/realtime\/v1\/websocket/, (socket) => {
@@ -373,7 +374,7 @@ test("a late live event does not undo a saved move", async ({ page }) => {
       const text = message.toString();
       if (
         text.includes('"commit_timestamp"') &&
-        text.includes('"table":"cards"')
+        text.includes(`"table":"${table}"`)
       ) {
         held.push(message);
       } else {
@@ -381,6 +382,19 @@ test("a late live event does not undo a saved move", async ({ page }) => {
       }
     });
   });
+  return {
+    // Waits for the first held event of this type and returns its release.
+    first: async (type: "INSERT" | "UPDATE") => {
+      const find = () =>
+        held.find((message) => message.toString().includes(`"${type}"`));
+      await expect.poll(find, { timeout: 15_000 }).toBeTruthy();
+      return () => browserSide.send(find()!);
+    },
+  };
+}
+
+test("a late live event does not undo a saved move", async ({ page }) => {
+  const events = await holdLiveEvents(page, "cards");
   await signUp(
     page,
     `e2e-late-${Date.now()}-${test.info().workerIndex}@example.com`,
@@ -388,10 +402,8 @@ test("a late live event does not undo a saved move", async ({ page }) => {
   await createBoard(page, { columns: ["To Do", "Done"] });
   await waitForRealtime(page);
 
-  const inserted = () =>
-    held.find((message) => message.toString().includes('"INSERT"'));
   await addCard(page, "To Do", "Draft");
-  await expect.poll(inserted).toBeTruthy();
+  const releaseInsert = await events.first("INSERT");
 
   const trigger = page.getByRole("button", {
     name: "Actions for Draft",
@@ -406,10 +418,120 @@ test("a late live event does not undo a saved move", async ({ page }) => {
   await expect(cardTitles(page, "Done")).toHaveText(["Draft"]);
   await expect(trigger).toBeFocused();
 
-  browserSide.send(inserted()!);
+  releaseInsert();
 
   // Nothing should change, so give the event time to be handled.
   await page.waitForTimeout(500);
   await expect(cardTitles(page, "Done")).toHaveText(["Draft"]);
   await expect(trigger).toBeFocused();
+});
+
+// Columns have no version yet, so the board accepts old events (issue #8). Each
+// test is marked as an expected failure only just before its last check, so
+// that a problem in the steps before it still fails the test.
+test.describe("a late live event about a column", () => {
+  const headings = (page: Page) => page.getByRole("heading", { level: 3 });
+
+  async function setUp(page: Page, columns: string[]) {
+    const events = await holdLiveEvents(page, "columns");
+    await signUp(page, `e2e-late-column-${crypto.randomUUID()}@example.com`);
+    await createBoard(page, { columns });
+    await waitForRealtime(page);
+    return events;
+  }
+
+  // Records every column title shown, however briefly. The board refetches after
+  // a delete, which soon removes a column that came back.
+  async function watchHeadings(page: Page) {
+    await page.evaluate(() => {
+      const state = window as unknown as { shownHeadings: Set<string> };
+      state.shownHeadings = new Set();
+      const record = () => {
+        for (const heading of document.querySelectorAll("h3")) {
+          state.shownHeadings.add(heading.textContent ?? "");
+        }
+      };
+      record();
+      new MutationObserver(record).observe(document.body, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+      });
+    });
+    return () =>
+      page.evaluate(() => [
+        ...(window as unknown as { shownHeadings: Set<string> }).shownHeadings,
+      ]);
+  }
+
+  async function chooseAndSave(page: Page, heading: string, item: string) {
+    await page
+      .getByRole("button", { name: `Actions for ${heading}`, exact: true })
+      .click();
+    const saved = nextSave(page);
+    await page.getByRole("menuitem", { name: item, exact: true }).click();
+    await saved;
+  }
+
+  async function rename(page: Page, from: string, to: string) {
+    await page
+      .getByRole("button", { name: `Actions for ${from}`, exact: true })
+      .click();
+    await page.getByRole("menuitem", { name: "Rename", exact: true }).click();
+    const input = page.getByLabel("Rename column");
+    await input.fill(to);
+    const saved = nextSave(page);
+    await input.press("Enter");
+    await saved;
+  }
+
+  test("does not undo a saved rename", async ({ page }) => {
+    const events = await setUp(page, ["Ideas"]);
+    await rename(page, "Ideas", "Backlog");
+    await expect(headings(page)).toHaveText(["Backlog"]);
+    const releaseFirstRename = await events.first("UPDATE");
+    await rename(page, "Backlog", "Ready");
+    await expect(headings(page)).toHaveText(["Ready"]);
+
+    releaseFirstRename();
+
+    await page.waitForTimeout(500);
+    test.fail();
+    await expect(headings(page)).toHaveText(["Ready"]);
+  });
+
+  test("does not undo a saved reorder", async ({ page }) => {
+    const events = await setUp(page, ["One", "Two"]);
+    await chooseAndSave(page, "One", "Move right");
+    await expect(headings(page)).toHaveText(["Two", "One"]);
+    const releaseFirstMove = await events.first("UPDATE");
+    await chooseAndSave(page, "One", "Move left");
+    await expect(headings(page)).toHaveText(["One", "Two"]);
+
+    releaseFirstMove();
+
+    await page.waitForTimeout(500);
+    test.fail();
+    await expect(headings(page)).toHaveText(["One", "Two"]);
+  });
+
+  test("does not bring back a deleted column", async ({ page }) => {
+    const events = await setUp(page, ["Keep", "Ideas"]);
+    await rename(page, "Ideas", "Doomed");
+    await expect(headings(page)).toHaveText(["Keep", "Doomed"]);
+    const releaseRename = await events.first("UPDATE");
+    const saved = nextSave(page);
+    await deleteColumnAs(page, "Doomed");
+    await saved;
+    await expect(headings(page)).toHaveText(["Keep"]);
+    // Deleting a column restarts the subscription.
+    await waitForRealtime(page);
+    const shown = await watchHeadings(page);
+
+    releaseRename();
+
+    await page.waitForTimeout(1_000);
+    test.fail();
+    expect(await shown()).toEqual(["Keep"]);
+  });
 });

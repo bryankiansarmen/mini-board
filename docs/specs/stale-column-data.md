@@ -6,7 +6,7 @@ When someone renames or reorders a column, stale data can briefly undo the chang
 
 Pull request #4 fixed this for cards. Columns were left out because they have no `updated_at`, so the board can't tell an older version from a newer one.
 
-The cause comes from reading the code. Nobody has reproduced it yet, so the work starts there.
+Browser tests reproduce it for all three cases: rename, reorder and deletion.
 
 ## Goal
 
@@ -45,13 +45,13 @@ A saved column rename, reorder or deletion never visibly reverts because of stal
 - If the delete fails, the id is forgotten.
 - The ids are kept until the page is reloaded. Column ids are random and never reused, so this can't hide a new column.
 
-This part is dropped if the bug doesn't reproduce. Deleting a column restarts the live subscription, and the Supabase client can discard events from the old one, so the case may not occur in practice.
+Without this, a deleted column comes back for about a quarter of a second, until the refresh that follows the delete removes it again.
 
 ## Tests
 
 ### Browser tests, written first
 
-Each test holds back the live event of an earlier edit and releases it after a later change is saved. Edits are used because adding a column restarts the live subscription, so a held "added" event might be discarded and prove nothing.
+Each test holds back the live event of an earlier edit and releases it after a later change is saved. The delete test records every column title shown, because the column comes back only briefly.
 
 | Case    | Steps                                                             | Expected                  |
 | ------- | ----------------------------------------------------------------- | ------------------------- |
@@ -59,9 +59,9 @@ Each test holds back the live event of an earlier edit and releases it after a l
 | Reorder | Move a column right and hold the event, move it back, release it  | The order doesn't change  |
 | Delete  | Rename a column and hold the event, delete the column, release it | The column doesn't return |
 
-If the delete case doesn't reproduce with a live event, try it with a stale page refresh.
+A stale page refresh was also tried for the delete case and did not bring the column back.
 
-The tests are first merged with Playwright's `test.fail()`, which keeps CI green while the bug exists. Each fix removes its own marks. If the rename or reorder case doesn't reproduce, stop and revisit this spec before writing the migration.
+The tests are first merged with Playwright's `test.fail()`, which keeps CI green while the bug exists. Each fix removes its own marks.
 
 ### Other tests
 
@@ -89,7 +89,7 @@ To roll back, revert the app pull request. The database column can stay.
 | 2   | Add `updated_at` to columns, with the shared trigger function    | 1          |
 | 3   | Apply the migration to dev and production, and check it (owner)  | 2          |
 | 4   | Ignore stale column data, including after a re-spacing           | 3          |
-| 5   | Keep deleted columns deleted, if ticket 1 reproduces it          | 1          |
+| 5   | Keep deleted columns deleted                                     | 1          |
 
 ## Possible card gaps, for later
 
