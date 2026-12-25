@@ -26,14 +26,15 @@ export const cardPlaces = createPendingPlaces<CardPlace>(
 );
 export const columnPositions = createPendingPlaces<number>((a, b) => a === b);
 
-// Live events, renders and save responses arrive in any order, so a card can be
-// older than the one held. The database raises `updated_at` on every change.
-function isOlder(card: CardRow, held: CardRow) {
-  return Date.parse(card.updated_at) < Date.parse(held.updated_at);
+// Live events, renders and save responses arrive in any order, so a row can be
+// older than the one held. The database raises `updated_at` on every change. A
+// row without one compares as not older, so it is accepted.
+function isOlder<T extends { updated_at: string }>(row: T, held: T) {
+  return Date.parse(row.updated_at) < Date.parse(held.updated_at);
 }
 
 // Every card the server sends goes through here, and every column through
-// `placeColumn`.
+// `receiveColumn`.
 function receiveCard(card: CardRow, held: CardRow | undefined): CardRow {
   return held && isOlder(card, held) ? held : placeCard(card);
 }
@@ -48,7 +49,11 @@ function placeCard(card: CardRow): CardRow {
     : { ...card, column_id: columnId, position };
 }
 
-function placeColumn(column: ColumnRow): ColumnRow {
+function receiveColumn(
+  column: ColumnRow,
+  held: ColumnRow | undefined,
+): ColumnRow {
+  if (held && isOlder(column, held)) return held;
   const position = columnPositions.observe(column.id, column.position);
   return position === column.position ? column : { ...column, position };
 }
@@ -76,7 +81,7 @@ type BoardCardsState = {
     attempted: number,
     previous: number,
   ) => void;
-  respaceColumns: (positions: Positioned[]) => void;
+  applySavedColumns: (columns: ColumnRow[]) => void;
   reconcileCard: (payload: RealtimePostgresChangesPayload<CardRow>) => void;
   reconcileColumn: (payload: RealtimePostgresChangesPayload<ColumnRow>) => void;
 };
@@ -95,7 +100,14 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
       };
     }),
   hydrateColumns: (columns) =>
-    set({ columns: sortColumns(columns.map(placeColumn)) }),
+    set((state) => {
+      const held = new Map(state.columns.map((column) => [column.id, column]));
+      return {
+        columns: sortColumns(
+          columns.map((column) => receiveColumn(column, held.get(column.id))),
+        ),
+      };
+    }),
 
   moveCardOptimistic: (cardId, columnId, position) =>
     set((state) => ({
@@ -172,14 +184,15 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
       ),
     })),
 
-  respaceColumns: (positions) =>
+  // A column deleted while it was being saved stays deleted.
+  applySavedColumns: (columns) =>
     set((state) => {
-      const byId = new Map(positions.map((p) => [p.id, p.position]));
+      const saved = new Map(columns.map((column) => [column.id, column]));
       return {
         columns: sortColumns(
           state.columns.map((column) =>
-            byId.has(column.id)
-              ? placeColumn({ ...column, position: byId.get(column.id)! })
+            saved.has(column.id)
+              ? receiveColumn(saved.get(column.id)!, column)
               : column,
           ),
         ),
@@ -211,7 +224,13 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
         state.columns,
         payload.eventType === "DELETE"
           ? payload
-          : { ...payload, new: placeColumn(payload.new) },
+          : {
+              ...payload,
+              new: receiveColumn(
+                payload.new,
+                state.columns.find((column) => column.id === payload.new.id),
+              ),
+            },
       ),
       cards:
         payload.eventType === "DELETE"

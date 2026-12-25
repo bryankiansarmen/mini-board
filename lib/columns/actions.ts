@@ -6,10 +6,9 @@ import { NAME_MAX, parseTitle } from "@/lib/shared/title";
 import {
   detectPositionDrift,
   renormalizePositions,
-  writtenPositions,
 } from "@/lib/shared/normalize";
 import { logActivity } from "@/lib/activity/log";
-import type { Positioned } from "@/lib/columns/position";
+import type { ColumnRow } from "@/types";
 
 export type ColumnFormState = {
   error?: string;
@@ -154,7 +153,7 @@ export async function deleteColumn(
 export async function reorderColumn(
   columnId: string,
   newPosition: number,
-): Promise<{ error?: string }> {
+): Promise<{ error?: string; column?: ColumnRow }> {
   if (!Number.isFinite(newPosition)) {
     return { error: "Column position must be a number." };
   }
@@ -175,34 +174,37 @@ export async function reorderColumn(
     return { error: "Column not found." };
   }
 
-  const { error: updateError } = await supabase
+  const { data: moved, error: updateError } = await supabase
     .from("columns")
     .update({ position: newPosition })
-    .eq("id", columnId);
+    .eq("id", columnId)
+    .select("*")
+    .maybeSingle();
 
   if (updateError) {
     return { error: updateError.message ?? "Failed to reorder column." };
   }
 
   revalidatePath(`/boards/${column.board_id}`);
-  return {};
+  return moved ? { column: moved } : {};
 }
 
 // Re-normalizes a board's column positions to whole-integer spacing when
 // adjacent positions have drifted within DRIFT_THRESHOLD. Same semantics as
 // renormalizeCardPositions; no-op when the board is already within bounds.
+// Returns the columns as saved. One whose write failed is returned as it was.
 export async function renormalizeColumnPositions(
   boardId: string,
-): Promise<{ error?: string; positions?: Positioned[] }> {
+): Promise<{ error?: string; columns?: ColumnRow[] }> {
   const context = await getActionContext("re-normalize column positions");
   if (!context.ok) {
     return { error: context.error };
   }
   const { supabase } = context;
 
-  const { data: columns, error: readError } = await supabase
+  const { data, error: readError } = await supabase
     .from("columns")
-    .select("id, position")
+    .select("*")
     .eq("board_id", boardId)
     .order("position", { ascending: true })
     .order("id");
@@ -211,15 +213,20 @@ export async function renormalizeColumnPositions(
     return { error: readError.message ?? "Failed to re-normalize columns." };
   }
 
-  const current: Positioned[] = columns;
+  const current: ColumnRow[] = data;
   if (!detectPositionDrift(current.map((column) => column.position))) {
-    return { positions: current };
+    return { columns: current };
   }
 
   const normalized = renormalizePositions(current);
   const results = await Promise.all(
     normalized.map(({ id, position }) =>
-      supabase.from("columns").update({ position }).eq("id", id),
+      supabase
+        .from("columns")
+        .update({ position })
+        .eq("id", id)
+        .select("*")
+        .maybeSingle(),
     ),
   );
 
@@ -227,13 +234,15 @@ export async function renormalizeColumnPositions(
   revalidatePath(`/boards/${boardId}`);
 
   const failed = results.find((result) => result.error);
-  const positions = writtenPositions(current, normalized, results);
+  const saved = new Map<string, ColumnRow>();
+  for (const { data: row } of results) if (row) saved.set(row.id, row);
+  const columns = current.map((column) => saved.get(column.id) ?? column);
   if (failed) {
     return {
       error: failed.error?.message ?? "Failed to re-normalize columns.",
-      positions,
+      columns,
     };
   }
 
-  return { positions };
+  return { columns };
 }

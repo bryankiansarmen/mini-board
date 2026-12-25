@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import { useBoardStore } from "@/lib/store/board";
+import { columnPositions, useBoardStore } from "@/lib/store/board";
 import type { CardRow, ColumnRow } from "@/types";
 
 const card = (id: string, columnId: string, position: number): CardRow => ({
@@ -22,7 +22,23 @@ const column = (id: string, boardId: string, position: number): ColumnRow => ({
   title: `Column ${id}`,
   position,
   created_at: new Date().toISOString(),
+  updated_at: new Date().toISOString(),
 });
+
+function columnPayload(
+  eventType: "INSERT" | "UPDATE" | "DELETE",
+  row: ColumnRow,
+): RealtimePostgresChangesPayload<ColumnRow> {
+  return {
+    eventType,
+    schema: "public",
+    table: "columns",
+    commit_timestamp: new Date().toISOString(),
+    new: eventType === "DELETE" ? {} : row,
+    old: eventType === "INSERT" ? {} : { id: row.id },
+    errors: [],
+  } as RealtimePostgresChangesPayload<ColumnRow>;
+}
 
 function cardPayload(
   eventType: "INSERT" | "UPDATE" | "DELETE",
@@ -168,10 +184,7 @@ describe("useBoardStore", () => {
 
   it("re-spaces columns", () => {
     store().hydrateColumns([column("x", "b1", 5), column("y", "b1", 5.00001)]);
-    store().respaceColumns([
-      { id: "x", position: 0 },
-      { id: "y", position: 1 },
-    ]);
+    store().applySavedColumns([column("x", "b1", 0), column("y", "b1", 1)]);
     expect(store().columns.map((c) => [c.id, c.position])).toEqual([
       ["x", 0],
       ["y", 1],
@@ -221,6 +234,92 @@ describe("useBoardStore", () => {
     });
   });
 
+  describe("versions of a column", () => {
+    const at = (title: string, second: number, position = 0): ColumnRow => ({
+      ...column("a", "b1", position),
+      title,
+      updated_at: `2026-01-01T00:00:0${second}.000Z`,
+    });
+    const unversioned = (title: string) => {
+      const { updated_at: _, ...rest } = at(title, 0);
+      return rest as ColumnRow;
+    };
+    const titleOfA = () => store().columns.find((c) => c.id === "a")?.title;
+
+    const sources: [string, (row: ColumnRow) => void][] = [
+      [
+        "an INSERT event",
+        (row) => store().reconcileColumn(columnPayload("INSERT", row)),
+      ],
+      [
+        "an UPDATE event",
+        (row) => store().reconcileColumn(columnPayload("UPDATE", row)),
+      ],
+      ["a page refresh", (row) => store().hydrateColumns([row])],
+      ["a save response", (row) => store().applySavedColumns([row])],
+    ];
+
+    describe.each(sources)("from %s", (_source, receive) => {
+      it("ignores an older one", () => {
+        store().hydrateColumns([at("Held", 2)]);
+        receive(at("Older", 1));
+        expect(titleOfA()).toBe("Held");
+      });
+
+      it("accepts a newer one", () => {
+        store().hydrateColumns([at("Held", 2)]);
+        receive(at("Newer", 3));
+        expect(titleOfA()).toBe("Newer");
+      });
+
+      it("accepts one without a version", () => {
+        store().hydrateColumns([at("Held", 2)]);
+        receive(unversioned("Received"));
+        expect(titleOfA()).toBe("Received");
+      });
+
+      it("accepts any when the held one has no version", () => {
+        store().hydrateColumns([unversioned("Held")]);
+        receive(at("Received", 1));
+        expect(titleOfA()).toBe("Received");
+      });
+    });
+
+    it("keeps the other columns of a refresh that has an older one", () => {
+      store().hydrateColumns([at("Held", 2)]);
+      store().hydrateColumns([at("Older", 1), column("b", "b1", 1)]);
+      expect(store().columns.map((c) => c.title)).toEqual(["Held", "Column b"]);
+    });
+
+    it("ignores an event from before a re-spacing", () => {
+      store().hydrateColumns([at("A", 1, 5), column("b", "b1", 5.00001)]);
+      store().applySavedColumns([at("A", 3, 0), column("b", "b1", 1)]);
+      store().reconcileColumn(columnPayload("UPDATE", at("A", 2, 9)));
+      expect(store().columns.map((c) => [c.id, c.position])).toEqual([
+        ["a", 0],
+        ["b", 1],
+      ]);
+    });
+
+    it("ignores an event from before a move whose save has ended", () => {
+      store().hydrateColumns([at("A", 1, 0)]);
+      columnPositions.start("a", 0, 5);
+      store().moveColumnOptimistic("a", 5);
+      store().applySavedColumns([at("A", 3, 5)]);
+      expect(columnPositions.settle("a", 5, true)).toBeNull();
+
+      store().reconcileColumn(columnPayload("UPDATE", at("A", 2, 9)));
+
+      expect(store().columns[0]!.position).toBe(5);
+    });
+  });
+
+  it("does not bring back a column deleted while it was being saved", () => {
+    store().hydrateColumns([column("b", "b1", 0)]);
+    store().applySavedColumns([column("a", "b1", 1)]);
+    expect(store().columns.map((c) => c.id)).toEqual(["b"]);
+  });
+
   it("does not bring back a card deleted while it was being saved", () => {
     store().hydrateCards([card("b", "c1", 0)]);
     store().applySavedCard(card("a", "c2", 0));
@@ -243,15 +342,7 @@ describe("useBoardStore", () => {
     store().hydrateColumns([column("a", "b1", 0), column("b", "b1", 1)]);
     store().hydrateCards([card("1", "a", 0), card("2", "b", 0)]);
 
-    store().reconcileColumn({
-      eventType: "DELETE",
-      schema: "public",
-      table: "columns",
-      commit_timestamp: new Date().toISOString(),
-      new: {},
-      old: { id: "a" },
-      errors: [],
-    });
+    store().reconcileColumn(columnPayload("DELETE", column("a", "b1", 0)));
 
     expect(store().columns.map((c) => c.id)).toEqual(["b"]);
     expect(store().cards.map((c) => c.id)).toEqual(["2"]);
