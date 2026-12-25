@@ -4,6 +4,7 @@ import {
   column,
   createBoard,
   failServerActions,
+  nextSave,
   signUp,
 } from "./helpers";
 
@@ -32,14 +33,6 @@ function menuItem(page: Page, name: string) {
 
 function cardDialog(page: Page) {
   return page.getByRole("dialog", { name: "Card details" });
-}
-
-function nextSave(page: Page) {
-  return page.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      response.request().headers()["next-action"] !== undefined,
-  );
 }
 
 const sixCards = ["One", "Two", "Three", "Four", "Five", "Six"];
@@ -88,7 +81,7 @@ test("cards can be reordered by keyboard and the order persists", async ({
     await page.keyboard.press("Enter");
 
     await expect(cardTitles(page, "To Do")).toHaveText(order);
-    await (await saved).finished();
+    await saved;
     // Still there after the save has re-rendered the board, ready to repeat.
     await expect(three).toBeFocused();
   }
@@ -102,7 +95,7 @@ test("cards can be reordered by keyboard and the order persists", async ({
   await expect(menuItem(page, "Move down")).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(cardTitles(page, "To Do")).toHaveText(["One", "Three", "Two"]);
-  await (await saved).finished();
+  await saved;
   await expect(three).toBeFocused();
 
   await page.reload();
@@ -265,7 +258,7 @@ test("moving a card to another column takes the focus along", async ({
 
   await expect(cardTitles(page, "Done")).toHaveText(["Draft"]);
   await expect(trigger(page, "Draft")).toBeFocused();
-  await (await saved).finished();
+  await saved;
   // A menu opened by the same key press gets time to show before the check.
   await page.waitForTimeout(500);
   await expect(page.getByRole("menu")).toHaveCount(0);

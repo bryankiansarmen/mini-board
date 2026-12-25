@@ -5,6 +5,7 @@ import {
   controlRealtime,
   failServerActions,
   setupSharedBoard,
+  waitForRealtime,
 } from "./helpers";
 import { connectDatabase, sql } from "./database";
 
@@ -47,6 +48,8 @@ function breakBoardFor(email: string, boardId: string) {
 async function setup(...args: Parameters<typeof setupSharedBoard>) {
   const shared = await setupSharedBoard(...args);
   const email = await emailOf(shared.member);
+  // Going back to the board starts a new subscription.
+  await waitForRealtime(shared.member);
   await addCard(shared.owner, "To Do", "Alpha");
   await expect(
     column(shared.member, "To Do").getByText("Alpha", { exact: true }),

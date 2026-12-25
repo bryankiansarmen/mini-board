@@ -12,6 +12,7 @@ import {
   createBoard,
   dragCardTo,
   failServerActions,
+  nextSave,
   signUp,
 } from "./helpers";
 
@@ -199,13 +200,9 @@ test("one failed move does not undo another", async ({ page }) => {
   await expect(cardTitles(page, "To Do")).toHaveText(["A"]);
   await expect(cardTitles(page, "Done")).toHaveText(["B"]);
 
-  const saved = page.waitForResponse(
-    (response) =>
-      response.request().method() === "POST" &&
-      response.request().headers()["next-action"] !== undefined,
-  );
+  const saved = nextSave(page);
   await hold.releaseNext();
-  await (await saved).finished();
+  await saved;
   await page.reload();
   await expect(cardTitles(page, "To Do")).toHaveText(["A"]);
   await expect(cardTitles(page, "Done")).toHaveText(["B"]);
@@ -282,11 +279,9 @@ test("a second move stays put while the first one saves", async ({ page }) => {
   await chooseFromMenu(page, "B", "Move to Done");
   await expect(cardTitles(page, "Done")).toHaveText(["A", "B"]);
 
-  const saved = page.waitForResponse(
-    (response) => response.request().headers()["next-action"] !== undefined,
-  );
+  const saved = nextSave(page);
   await hold.releaseNext();
-  await (await saved).finished();
+  await saved;
   await page.waitForTimeout(1000);
   expect(await cardTitles(page, "Done").allTextContents()).toEqual(["A", "B"]);
 
@@ -325,11 +320,9 @@ async function letSaveLand(
   page: Page,
   hold: Awaited<ReturnType<typeof holdServerActions>>,
 ) {
-  const saved = page.waitForResponse((response) =>
-    Boolean(response.request().headers()["next-action"]),
-  );
+  const saved = nextSave(page);
   await hold.releaseNext();
-  await (await saved).finished();
+  await saved;
   await page.waitForTimeout(1500);
 }
 
