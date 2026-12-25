@@ -6,6 +6,7 @@ import {
   createBoard,
   dragCardTo,
   failServerActions,
+  nextSave,
   setupSharedBoard,
   signUp,
 } from "./helpers";
@@ -50,11 +51,9 @@ async function assign(page: Page, title: string, email: string) {
 
 // Runs `act` and waits for the save it makes to come back.
 async function saving(page: Page, act: () => Promise<void>) {
-  const saved = page.waitForResponse((response) =>
-    Boolean(response.request().headers()["next-action"]),
-  );
+  const saved = nextSave(page);
   await act();
-  await (await saved).finished();
+  await saved;
 }
 
 test("filters by assignee and due date, and resets on reload", async ({

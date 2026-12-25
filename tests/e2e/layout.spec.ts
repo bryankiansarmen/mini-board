@@ -12,6 +12,7 @@ import {
   createBoard,
   dragCardTo,
   failServerActions,
+  nextSave,
   signUp,
 } from "./helpers";
 
@@ -119,22 +120,25 @@ test("a long column scrolls on its own and still takes drops", async ({
   await expect(page.getByText("Card 30", { exact: true })).toBeInViewport();
 
   // Into a list that is scrolled.
-  let saved = page.waitForResponse((r) => isSave(r.request()));
+  let saved = nextSave(page);
   await dragCardTo(page, "Mover", page.getByText("Card 28", { exact: true }));
   const expected = numbered(30);
   expected.splice(27, 0, "Mover");
   await expect(cardTitles(page, "To Do")).toHaveText(expected);
-  await (await saved).finished();
+  await saved;
 
   // Into an empty column.
-  saved = page.waitForResponse((r) => isSave(r.request()));
+  saved = nextSave(page);
   await dragCardTo(
     page,
     "Mover",
     column(page, "Empty").getByText("Drop cards here"),
   );
   await expect(cardTitles(page, "Empty")).toHaveText(["Mover"]);
-  await (await saved).finished();
+  await saved;
+
+  // A copy of the dropped card glides into place first.
+  await expect(page.getByText("Mover", { exact: true })).toHaveCount(1);
 
   // Holding a card at the bottom edge of a list scrolls it.
   await list.evaluate((el) => el.scrollTo(0, 0));

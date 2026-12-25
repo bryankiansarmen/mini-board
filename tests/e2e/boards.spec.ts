@@ -1,5 +1,5 @@
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { joinWithCode } from "./helpers";
+import { joinWithCode, nextSave } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -106,16 +106,14 @@ test("moving a board swaps it and survives a reload", async ({ page }) => {
   await expect(
     page.getByRole("menuitem", { name: "Move earlier" }),
   ).toBeDisabled();
-  const saved = page.waitForResponse((response) =>
-    Boolean(response.request().headers()["next-action"]),
-  );
+  const saved = nextSave(page);
   await page.getByRole("menuitem", { name: "Move later" }).click();
 
   await expect(boardTitles(page)).toHaveText(["Second", "First"]);
   await expect(
     page.getByRole("button", { name: "Actions for First" }),
   ).toBeFocused();
-  await (await saved).finished();
+  await saved;
   await expect(
     page.getByRole("button", { name: "Actions for First" }),
   ).toBeFocused();
@@ -140,11 +138,9 @@ test("quick moves do not jump back while they are saving", async ({ page }) => {
   await (await actions.next()).continue();
   const second = await actions.next();
   await expect(boardTitles(page)).toHaveText(["B", "C", "A"]);
-  const saved = page.waitForResponse((response) =>
-    Boolean(response.request().headers()["next-action"]),
-  );
+  const saved = nextSave(page);
   await second.continue();
-  await (await saved).finished();
+  await saved;
 
   await page.reload();
   await expect(boardTitles(page)).toHaveText(["B", "C", "A"]);
@@ -165,11 +161,9 @@ test("a failed move is reverted without undoing a later one", async ({
     page.getByRole("alert").filter({ hasText: "Couldn't move" }),
   ).toBeVisible();
   const second = await actions.next();
-  const saved = page.waitForResponse((response) =>
-    Boolean(response.request().headers()["next-action"]),
-  );
+  const saved = nextSave(page);
   await second.continue();
-  await (await saved).finished();
+  await saved;
 
   await expect(boardTitles(page)).toHaveText(["A", "B", "D", "C"]);
   await page.reload();
@@ -254,11 +248,9 @@ test("leaving an untouched rename keeps a teammate's rename", async ({
   await expect(
     other.getByRole("link", { name: "Teammate's", exact: true }),
   ).toBeVisible();
-  const saved = page.waitForResponse((response) =>
-    Boolean(response.request().headers()["next-action"]),
-  );
+  const saved = nextSave(page);
   await (await actions.next()).continue();
-  await (await saved).finished();
+  await saved;
   await page.waitForTimeout(1000);
 
   await input.press("Tab");

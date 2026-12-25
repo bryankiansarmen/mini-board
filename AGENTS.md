@@ -16,7 +16,7 @@ A real-time Kanban board for small teams, where card moves sync live to everyone
 - Postgres Row-Level Security decides who can do what. Don't duplicate or replace it in application code.
 - Only Route Handlers import the service-role client, because it bypasses Row-Level Security. Lint enforces this.
 - Stores in `lib/store` don't import React, so they can be tested without a browser. Lint enforces this.
-- CI doesn't run the database or browser tests yet. Run them locally when a change touches policies, migrations, real-time sync or drag and drop.
+- The database and browser tests run in CI. Run them locally first when a change touches policies, migrations, real-time sync or drag and drop.
 
 ## Gates
 

@@ -16,12 +16,70 @@ jobs:
   node:
     uses: bryankiansarmen/software-factory/.github/workflows/node-ci.yml@v1
     with:
-      # The browser tests need a local Supabase, which the shared CI doesn't start yet.
+      # The database job below runs these, because they need a local Supabase.
       e2e: false
       # Placeholders: the build inlines these but never connects to anything.
       env: |
         NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
         NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder-anon-key
+
+  database:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "24"
+          cache: npm
+      - run: npm ci
+
+      # On success the CLI prints the local keys, so its output is shown only on
+      # failure, with anything shaped like a key redacted.
+      - name: Start Supabase
+        run: |
+          log="$RUNNER_TEMP/supabase-start.log"
+          if ! npx supabase start > "$log" 2>&1; then
+            sed -E 's/(eyJ|sb_)[A-Za-z0-9._-]+/***/g' "$log"
+            exit 1
+          fi
+
+      - name: Export Supabase URL and keys
+        run: |
+          status="$(npx supabase status -o env 2> /dev/null)"
+          read_status() {
+            local value
+            value="$(sed -nE "s/^$1=\"?([^\"]*)\"?\$/\1/p" <<< "$status")"
+            if [ -z "$value" ]; then
+              echo "::error::supabase status did not report $1" >&2
+              return 1
+            fi
+            printf '%s' "$value"
+          }
+          url="$(read_status API_URL)"
+          anon_key="$(read_status ANON_KEY)"
+          service_role_key="$(read_status SERVICE_ROLE_KEY)"
+          echo "::add-mask::$anon_key"
+          echo "::add-mask::$service_role_key"
+          {
+            echo "NEXT_PUBLIC_SUPABASE_URL=$url"
+            echo "NEXT_PUBLIC_SUPABASE_ANON_KEY=$anon_key"
+            echo "SUPABASE_SERVICE_ROLE_KEY=$service_role_key"
+            echo "NEXT_PUBLIC_SITE_URL=http://localhost:3000"
+          } >> "$GITHUB_ENV"
+
+      - run: npm run test:integration
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: playwright-results
+          path: test-results/
+          if-no-files-found: ignore
+          retention-days: 7
 
   secrets:
     uses: bryankiansarmen/software-factory/.github/workflows/secret-scan.yml@v1

@@ -132,7 +132,7 @@ types/                      → domain types mirroring Supabase schema
 
 ## Testing & Quality Verification
 
-GitHub Actions checks formatting, linting, types, unit tests, the build, dependencies and secrets on every pull request. The integration and E2E tests need local Supabase, so run them before merging:
+GitHub Actions runs all of these on every pull request, and also checks formatting, the build, dependencies and secrets. The integration and E2E tests need local Supabase running:
 
 - **Unit tests**: `npm run test:unit`
 - **Integration tests**: `npm run test:integration` (tests RLS policies & service queries against local Supabase)

@@ -3,6 +3,7 @@ import {
   type Browser,
   type Locator,
   type Page,
+  type Request,
   type WebSocketRoute,
 } from "@playwright/test";
 
@@ -119,7 +120,7 @@ export async function joinWithCode(page: Page, code: string) {
 
 // Without a live subscription, a two-context assertion would pass for the
 // wrong reason or flake on connection setup.
-async function waitForRealtime(page: Page) {
+export async function waitForRealtime(page: Page) {
   await expect(page.locator('[data-realtime="SUBSCRIBED"]')).toBeVisible({
     timeout: 15_000,
   });
@@ -187,6 +188,28 @@ export async function dragCardTo(
     { steps: 15 },
   );
   await page.mouse.up();
+}
+
+// Resolves once the next Server Action has answered and its response has ended.
+// Call it before the action. Next.js can cancel the rest of a response it has
+// finished reading, which the browser reports as a failed request, and
+// `response.finished()` then never resolves.
+export async function nextSave(page: Page) {
+  const ended = new Set<Request>();
+  const record = (request: Request) => ended.add(request);
+  page.on("requestfinished", record);
+  page.on("requestfailed", record);
+  try {
+    const response = await page.waitForResponse(
+      (response) => response.request().headers()["next-action"] !== undefined,
+    );
+    await expect
+      .poll(() => ended.has(response.request()), { timeout: 15_000 })
+      .toBe(true);
+  } finally {
+    page.off("requestfinished", record);
+    page.off("requestfailed", record);
+  }
 }
 
 // Aborts Server Action requests, all of them by default or only the first
