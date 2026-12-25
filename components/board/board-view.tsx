@@ -278,7 +278,7 @@ export function BoardView({
     columnIds,
     onCardsChange: setCards,
     onColumnsChange: setColumns,
-    onResubscribed: refetchBoard,
+    onSubscribed: refetchBoard,
   });
 
   // Board-scoped presence tracking via Broadcast channel. Shows which users
