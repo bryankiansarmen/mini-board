@@ -7,6 +7,7 @@ import {
   createBoard,
   setupSharedBoard,
   signUp,
+  waitForRealtime,
 } from "./helpers";
 
 const DELETED_NOTICE = "This card was deleted.";
@@ -82,6 +83,41 @@ async function openCard(page: Page, title: string) {
 function deletedNotice(page: Page) {
   return page.getByRole("alert").filter({ hasText: DELETED_NOTICE });
 }
+
+test("a change made while a board is still connecting shows up", async ({
+  browser,
+}) => {
+  const { owner, member, ownerContext, memberContext } = await setupSharedBoard(
+    browser,
+    ["To Do"],
+  );
+  let connect!: () => void;
+  const held = new Promise<void>((resolve) => (connect = resolve));
+  await member.routeWebSocket(/realtime\/v1\/websocket/, async (socket) => {
+    await held;
+    socket.connectToServer();
+  });
+  await member.reload();
+  await expect(
+    member.getByRole("heading", { level: 3, name: "To Do" }),
+  ).toBeVisible();
+
+  await addCard(owner, "To Do", "Made Meanwhile");
+  // Realtime still delivers a change made just before the join.
+  await member.waitForTimeout(2000);
+  await expect(member.getByText("Made Meanwhile", { exact: true })).toHaveCount(
+    0,
+  );
+  connect();
+
+  await waitForRealtime(member);
+  await expect(
+    member.getByText("Made Meanwhile", { exact: true }),
+  ).toBeVisible();
+
+  await ownerContext.close();
+  await memberContext.close();
+});
 
 test("a deleted card disappears for a teammate", async ({ browser }) => {
   const { owner, member, ownerContext, memberContext } = await setupSharedBoard(
@@ -220,9 +256,9 @@ test("recovers changes missed while disconnected", async ({ browser }) => {
   });
   const banner = connectionBanner(member);
   await expect(banner).toHaveCount(0);
-  // Nothing was missed, so an ordinary first connection refetches nothing.
+  // The first connection refetches once, for changes made since the render.
   await member.waitForTimeout(1_000);
-  expect(refetches.count).toBe(0);
+  expect(refetches.count).toBe(1);
 
   await realtime.block();
   await expect(banner).toBeVisible({ timeout: 15_000 });
