@@ -8,6 +8,28 @@ import { fileURLToPath } from "node:url";
 const PROTECTED = new Set(["main", "master"]);
 const RUNNERS = new Set(["npx", "bunx", "pnpx"]);
 const SHELLS = new Set(["bash", "sh", "zsh", "pwsh", "powershell"]);
+const WRAPPERS = new Set([
+  "env",
+  "sudo",
+  "command",
+  "time",
+  "timeout",
+  "xargs",
+  "nohup",
+  "nice",
+  "exec",
+]);
+
+/** Reads the $(...) that starts at `start`, returning its contents and last index. */
+function substitution(line, start) {
+  let depth = 0;
+  for (let i = start + 1; i < line.length; i++) {
+    if (line[i] === "(") depth++;
+    else if (line[i] === ")" && --depth === 0)
+      return { inner: line.slice(start + 2, i), end: i };
+  }
+  return null;
+}
 
 /** Splits a command line into simple commands, each a list of words. */
 export function parse(line) {
@@ -27,8 +49,16 @@ export function parse(line) {
   for (let i = 0; i < line.length; i++) {
     const c = line[i];
     if (quote) {
+      const sub =
+        quote === '"' && c === "$" && line[i + 1] === "("
+          ? substitution(line, i)
+          : null;
       if (c === quote) quote = null;
-      else word += c;
+      else if (sub) {
+        // Runs even inside double quotes. Heredocs are skipped: they hold text, such as PR bodies.
+        if (!sub.inner.includes("<<")) commands.push(...parse(sub.inner));
+        i = sub.end;
+      } else word += c;
     } else if (c === '"' || c === "'") {
       quote = c;
       word ??= "";
@@ -62,15 +92,32 @@ function currentBranch(cwd) {
   }
 }
 
-function checkGit(args, cwd, branchOf) {
+/** Splits git's own options from the subcommand, following -C to its folder. */
+function readGit(args, cwd) {
   let i = 0;
   while (args[i]?.startsWith("-")) {
     if (args[i] === "-C") cwd = resolve(cwd, args[i + 1] ?? ".");
     i += args[i] === "-C" || args[i] === "-c" ? 2 : 1;
   }
-  if (args[i] !== "push") return null;
+  return { cwd, action: args[i], rest: args.slice(i + 1) };
+}
 
-  const rest = args.slice(i + 1);
+/** Returns the branch a command moves to, or null when that isn't clear. */
+function switchedTo({ action, rest }) {
+  if (action !== "switch" && action !== "checkout") return null;
+  const at = rest.findIndex((a) =>
+    /^(-[bBcC]|--create|--force-create)$/.test(a),
+  );
+  if (at >= 0) return rest[at + 1] ?? null;
+  const target = rest.find((a) => !a.startsWith("-"));
+  // "checkout" also takes file paths, so only trust it for a protected branch.
+  if (rest.includes("--") || !target) return null;
+  return action === "switch" || PROTECTED.has(target) ? target : null;
+}
+
+function checkGit({ cwd, action, rest }, branchOf) {
+  if (action !== "push") return null;
+
   const flags = rest.filter((a) => a.startsWith("-"));
   const refs = rest.filter((a) => !a.startsWith("-")).slice(1);
   if (
@@ -81,6 +128,12 @@ function checkGit(args, cwd, branchOf) {
     refs.some((r) => r.startsWith("+") || r.startsWith(":"))
   ) {
     return "force, bulk and deleting pushes are for the owner";
+  }
+  if (
+    flags.some((f) => /^--(tags|follow-tags)$/.test(f)) ||
+    refs.some((r) => r === "tag" || /(^|:)(refs\/tags\/|v\d+(\.\d+)*$)/.test(r))
+  ) {
+    return "version tags are the owner's gate";
   }
   const targets = refs.length ? refs.map((r) => r.split(":").pop()) : ["HEAD"];
   for (const target of targets) {
@@ -95,7 +148,12 @@ function checkGit(args, cwd, branchOf) {
   return null;
 }
 
-function checkGh(args) {
+function checkGh(allArgs) {
+  // -R and --repo may come before the subcommand, so set them aside.
+  const args = allArgs.filter(
+    (a, i) =>
+      !/^(-R|--repo\b)/.test(a) && !["-R", "--repo"].includes(allArgs[i - 1]),
+  );
   const [group, action] = args;
   const text = args.join(" ");
   if (group === "pr" && action === "merge")
@@ -145,6 +203,38 @@ function checkVercel(args) {
   if (["promote", "rollback", "alias", "remove", "rm"].includes(args[0])) {
     return "changing production is the owner's gate";
   }
+  if (/^(env (?!ls\b|list\b)|pull\b).*\bproduction\b/.test(text)) {
+    return "production variables belong to the owner";
+  }
+  return null;
+}
+
+function checkRender(args) {
+  const words = args.filter(
+    (a, i) => !a.startsWith("-") && !["-o", "--output"].includes(args[i - 1]),
+  );
+  if (["restart", "ssh", "psql", "pgcli", "kv-cli"].includes(words[0])) {
+    return "changing or entering a hosted service is the owner's gate";
+  }
+  if (
+    ["create", "update", "delete", "cancel", "suspend", "resume"].includes(
+      words[1],
+    )
+  ) {
+    return "changing a hosted service is the owner's gate";
+  }
+  return null;
+}
+
+/** npm, pnpm and yarn. A script's name is the only clue to what it does. */
+function checkPackageManager(args) {
+  const words = args.filter((a) => !a.startsWith("-"));
+  if (words[0] === "publish") return "publishing is the owner's gate";
+  const at = words.findIndex((a) => a === "run" || a === "run-script");
+  const script = words[at + 1] ?? "";
+  if (/^(deploy|release)(:prod(uction)?)?$/.test(script)) {
+    return "deploying and releasing are the owner's gate";
+  }
   return null;
 }
 
@@ -171,11 +261,17 @@ function checkSupabase(args) {
 
 /** Returns the reason a command is blocked, or null when it may run. */
 export function check(line, cwd = process.cwd(), branchOf = currentBranch) {
+  cwd = resolve(cwd);
+  const switched = new Map(); // folder -> branch an earlier command in this line moved to
+  const branchIn = (folder) => switched.get(folder) ?? branchOf(folder);
   for (let words of parse(line)) {
+    let wrapped = false;
     while (
       /^\w+=/.test(words[0] ?? "") ||
-      ["env", "sudo", "command", "time"].includes(words[0])
+      WRAPPERS.has(words[0]) ||
+      (wrapped && /^(-|\d+(\.\d+)?[smhd]?$)/.test(words[0] ?? ""))
     ) {
+      wrapped ||= WRAPPERS.has(words[0]); // then skip the wrapper's own flags and durations
       words = words.slice(1);
     }
     if (
@@ -198,15 +294,26 @@ export function check(line, cwd = process.cwd(), branchOf = currentBranch) {
     let reason = null;
     if (name === "cd" || name === "set-location")
       cwd = resolve(cwd, args[args.length - 1] ?? ".");
-    else if (name === "git") reason = checkGit(args, cwd, branchOf);
-    else if (name === "gh") reason = checkGh(args);
+    else if (name === "git") {
+      const git = readGit(args, cwd);
+      reason = checkGit(git, branchIn);
+      const branch = switchedTo(git);
+      if (branch) switched.set(git.cwd, branch);
+    } else if (name === "gh") reason = checkGh(args);
     else if (name === "vercel" || name === "vc") reason = checkVercel(args);
     else if (name === "supabase") reason = checkSupabase(args);
-    else if (["npm", "pnpm", "yarn"].includes(name) && args[0] === "publish") {
-      reason = "publishing is the owner's gate";
+    else if (name === "render") reason = checkRender(args);
+    else if (name === "prisma" && /^migrate deploy\b/.test(args.join(" "))) {
+      reason = "remote migrations are the owner's gate";
+    } else if (["npm", "pnpm", "yarn"].includes(name))
+      reason = checkPackageManager(args);
+    else if (name === "eval") reason = check(args.join(" "), cwd, branchIn);
+    else if (name === "cmd") {
+      const at = args.findIndex((a) => /^\/+[ck]$/i.test(a));
+      if (at >= 0) reason = check(args.slice(at + 1).join(" "), cwd, branchIn);
     } else if (SHELLS.has(name)) {
       const at = args.findIndex((a) => /^-(\w*c|command)$/i.test(a));
-      if (at >= 0) reason = check(args.slice(at + 1).join(" "), cwd, branchOf);
+      if (at >= 0) reason = check(args.slice(at + 1).join(" "), cwd, branchIn);
     }
     if (reason) return reason;
   }

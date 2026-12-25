@@ -6,6 +6,8 @@ export default defineConfig({
   timeout: 60_000,
   fullyParallel: true,
   retries: process.env.CI ? 2 : 0,
+  // A test that needs a retry has found a bug or is unreliable. Retries only record a trace.
+  failOnFlakyTests: !!process.env.CI,
   workers: process.env.CI ? 2 : undefined,
   reporter: "list",
   use: {
