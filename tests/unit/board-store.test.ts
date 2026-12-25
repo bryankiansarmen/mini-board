@@ -320,6 +320,83 @@ describe("useBoardStore", () => {
     expect(store().columns.map((c) => c.id)).toEqual(["b"]);
   });
 
+  describe("a deleted column", () => {
+    const kept = column("kept", "b1", 0);
+    // The store remembers deleted ids, so each test needs its own.
+    let doomed: ColumnRow;
+    const ids = () => store().columns.map((c) => c.id);
+    const remove = () =>
+      store().reconcileColumn(columnPayload("DELETE", doomed));
+
+    beforeEach(() => {
+      doomed = column(crypto.randomUUID(), "b1", 1);
+      store().hydrateColumns([kept, doomed]);
+    });
+
+    const sources: [string, () => void][] = [
+      [
+        "an INSERT event",
+        () => store().reconcileColumn(columnPayload("INSERT", doomed)),
+      ],
+      [
+        "an UPDATE event",
+        () => store().reconcileColumn(columnPayload("UPDATE", doomed)),
+      ],
+      ["a page refresh", () => store().hydrateColumns([kept, doomed])],
+      ["a save response", () => store().applySavedColumns([kept, doomed])],
+    ];
+
+    describe.each(sources)("is not brought back by %s", (_source, receive) => {
+      it("after a delete event", () => {
+        remove();
+        receive();
+        expect(ids()).toEqual(["kept"]);
+      });
+
+      it("after the user's delete left it out of a refresh", () => {
+        store().startColumnDelete(doomed.id);
+        store().hydrateColumns([kept]);
+        receive();
+        expect(ids()).toEqual(["kept"]);
+      });
+    });
+
+    it("stays on screen and up to date while its delete is being saved", () => {
+      store().startColumnDelete(doomed.id);
+      expect(ids()).toEqual(["kept", doomed.id]);
+
+      store().hydrateColumns([kept, { ...doomed, title: "Refreshed" }]);
+      expect(store().columns[1]!.title).toBe("Refreshed");
+
+      store().reconcileColumn(
+        columnPayload("UPDATE", { ...doomed, title: "Renamed" }),
+      );
+      expect(store().columns[1]!.title).toBe("Renamed");
+    });
+
+    it("can be added again once its delete failed", () => {
+      store().startColumnDelete(doomed.id);
+      store().cancelColumnDelete(doomed.id);
+      store().hydrateColumns([kept]);
+      store().hydrateColumns([kept, doomed]);
+      expect(ids()).toEqual(["kept", doomed.id]);
+    });
+
+    it("stays deleted when the save fails after its delete event", () => {
+      store().startColumnDelete(doomed.id);
+      remove();
+      store().cancelColumnDelete(doomed.id);
+      store().reconcileColumn(columnPayload("UPDATE", doomed));
+      expect(ids()).toEqual(["kept"]);
+    });
+
+    it("does not stop a new column from being added", () => {
+      remove();
+      store().reconcileColumn(columnPayload("INSERT", column("new", "b1", 2)));
+      expect(ids()).toEqual(["kept", "new"]);
+    });
+  });
+
   it("does not bring back a card deleted while it was being saved", () => {
     store().hydrateCards([card("b", "c1", 0)]);
     store().applySavedCard(card("a", "c2", 0));

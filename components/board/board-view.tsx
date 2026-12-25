@@ -456,6 +456,8 @@ export function BoardView({
     setDeleteError(null);
     const cardIds = (cardsByColumn[pendingDelete.id] ?? []).map((c) => c.id);
     markDeleting(cardIds, true);
+    const { startColumnDelete, cancelColumnDelete } = useBoardStore.getState();
+    startColumnDelete(pendingDelete.id);
     startDelete(async () => {
       let failure: string | undefined;
       try {
@@ -466,6 +468,7 @@ export function BoardView({
       }
       if (failure) {
         markDeleting(cardIds, false);
+        cancelColumnDelete(pendingDelete.id);
         setDeleteError(failure);
         return;
       }

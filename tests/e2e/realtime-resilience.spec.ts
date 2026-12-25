@@ -426,9 +426,6 @@ test("a late live event does not undo a saved move", async ({ page }) => {
   await expect(trigger).toBeFocused();
 });
 
-// A deleted column can still come back (issue #13). That test is marked as an
-// expected failure only just before its last check, so that a problem in the
-// steps before it still fails the test.
 test.describe("a late live event about a column", () => {
   const headings = (page: Page) => page.getByRole("heading", { level: 3 });
 
@@ -529,7 +526,6 @@ test.describe("a late live event about a column", () => {
     releaseRename();
 
     await page.waitForTimeout(1_000);
-    test.fail();
     expect(await shown()).toEqual(["Keep"]);
   });
 });

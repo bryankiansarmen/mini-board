@@ -61,6 +61,13 @@ function receiveColumn(
 type BoardCardsState = {
   cards: CardRow[];
   columns: ColumnRow[];
+  // Columns this user is deleting, and columns a live event reported deleted.
+  // They are kept apart so that a failed delete forgets only the first. Ids are
+  // never reused, so both can grow until the page is reloaded.
+  deletingColumnIds: ReadonlySet<string>;
+  deletedColumnIds: ReadonlySet<string>;
+  startColumnDelete: (columnId: string) => void;
+  cancelColumnDelete: (columnId: string) => void;
   hydrateCards: (cards: CardRow[]) => void;
   hydrateColumns: (columns: ColumnRow[]) => void;
   moveCardOptimistic: (
@@ -86,9 +93,32 @@ type BoardCardsState = {
   reconcileColumn: (payload: RealtimePostgresChangesPayload<ColumnRow>) => void;
 };
 
+// Once a deleted column has left the screen, no version is held to tell that a
+// received one is stale, so its id has to.
+function isDeleted(state: BoardCardsState, columnId: string) {
+  return (
+    state.deletingColumnIds.has(columnId) ||
+    state.deletedColumnIds.has(columnId)
+  );
+}
+
 export const useBoardStore = create<BoardCardsState>((set) => ({
   cards: [],
   columns: [],
+  deletingColumnIds: new Set(),
+  deletedColumnIds: new Set(),
+
+  // The column stays on screen until the server reports it gone.
+  startColumnDelete: (columnId) =>
+    set((state) => ({
+      deletingColumnIds: new Set(state.deletingColumnIds).add(columnId),
+    })),
+  cancelColumnDelete: (columnId) =>
+    set((state) => {
+      const deletingColumnIds = new Set(state.deletingColumnIds);
+      deletingColumnIds.delete(columnId);
+      return { deletingColumnIds };
+    }),
 
   hydrateCards: (cards) =>
     set((state) => {
@@ -104,7 +134,9 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
       const held = new Map(state.columns.map((column) => [column.id, column]));
       return {
         columns: sortColumns(
-          columns.map((column) => receiveColumn(column, held.get(column.id))),
+          columns
+            .filter(({ id }) => held.has(id) || !isDeleted(state, id))
+            .map((column) => receiveColumn(column, held.get(column.id))),
         ),
       };
     }),
@@ -219,22 +251,25 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
   // lost while the subscription restarts for the new column set, so drop them
   // here.
   reconcileColumn: (payload) =>
-    set((state) => ({
-      columns: reconcileColumnList(
-        state.columns,
-        payload.eventType === "DELETE"
-          ? payload
-          : {
-              ...payload,
-              new: receiveColumn(
-                payload.new,
-                state.columns.find((column) => column.id === payload.new.id),
-              ),
-            },
-      ),
-      cards:
-        payload.eventType === "DELETE"
-          ? state.cards.filter((card) => card.column_id !== payload.old.id)
-          : state.cards,
-    })),
+    set((state) => {
+      if (payload.eventType === "DELETE") {
+        const { id } = payload.old;
+        return {
+          columns: reconcileColumnList(state.columns, payload),
+          cards: state.cards.filter((card) => card.column_id !== id),
+          deletedColumnIds: id
+            ? new Set(state.deletedColumnIds).add(id)
+            : state.deletedColumnIds,
+        };
+      }
+
+      const held = state.columns.find((column) => column.id === payload.new.id);
+      if (!held && isDeleted(state, payload.new.id)) return state;
+      return {
+        columns: reconcileColumnList(state.columns, {
+          ...payload,
+          new: receiveColumn(payload.new, held),
+        }),
+      };
+    }),
 }));
