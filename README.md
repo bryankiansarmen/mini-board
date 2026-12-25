@@ -88,7 +88,7 @@ Open [http://localhost:3000](http://localhost:3000).
 | `npm run start`            | Run the production server                                         |
 | `npm run lint`             | Run ESLint check                                                  |
 | `npm run format`           | Format all files with Prettier                                    |
-| `npm run typecheck`        | Run TypeScript type checking (`tsc --noEmit`)                     |
+| `npm run typecheck`        | Generate Next.js route types, then run TypeScript type checking   |
 | `npm run test`             | Run unit tests with Vitest                                        |
 | `npm run test:unit`        | Run unit test suite                                               |
 | `npm run test:integration` | Run database integration tests with Vitest against local Supabase |
