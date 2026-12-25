@@ -313,3 +313,81 @@ describe("columns: non-member visibility", () => {
     expect(data ?? []).toHaveLength(0);
   });
 });
+
+// Readers order column data by updated_at, under the same rule as cards.
+describe("columns: write order", () => {
+  async function storedTime(columnId: string) {
+    const { data, error } = await memberClient
+      .from("columns")
+      .select("updated_at")
+      .eq("id", columnId)
+      .single();
+    expect(error).toBeNull();
+    return Date.parse(data!.updated_at);
+  }
+
+  async function write(columnId: string, values: Record<string, unknown>) {
+    const { data, error } = await memberClient
+      .from("columns")
+      .update(values)
+      .eq("id", columnId)
+      .select("updated_at")
+      .single();
+    expect(error).toBeNull();
+    return Date.parse(data!.updated_at);
+  }
+
+  it("gives a new column an updated_at", async () => {
+    const column = await createColumn(memberClient, "Stamped", 2000);
+
+    expect(await storedTime(column.id)).not.toBeNaN();
+  });
+
+  it("raises updated_at on every consecutive update", async () => {
+    const column = await createColumn(memberClient, "Ordered", 2001);
+    const times = [await storedTime(column.id)];
+
+    for (let index = 0; index < 5; index++) {
+      times.push(await write(column.id, { title: `Ordered ${index}` }));
+    }
+
+    for (let index = 1; index < times.length; index++) {
+      expect(times[index]).toBeGreaterThan(times[index - 1]!);
+    }
+  });
+
+  it("raises updated_at when only the position changes", async () => {
+    const column = await createColumn(memberClient, "Positioned", 2002);
+    const before = await storedTime(column.id);
+
+    expect(await write(column.id, { position: 2002.5 })).toBeGreaterThan(
+      before,
+    );
+  });
+
+  it("ignores a supplied older time", async () => {
+    const column = await createColumn(memberClient, "Backdated", 2003);
+    const before = await storedTime(column.id);
+
+    const after = await write(column.id, {
+      title: "Backdated again",
+      updated_at: "2000-01-01T00:00:00.000Z",
+    });
+
+    expect(after).toBeGreaterThan(before);
+  });
+
+  it("ignores a supplied later time", async () => {
+    const column = await createColumn(memberClient, "Postdated", 2004);
+    const before = await storedTime(column.id);
+    const supplied = before + 60 * 60 * 1000;
+
+    const after = await write(column.id, {
+      title: "Postdated again",
+      updated_at: new Date(supplied).toISOString(),
+    });
+
+    expect(after).toBeGreaterThan(before);
+    expect(after).toBeLessThan(supplied);
+  });
+});
