@@ -16,7 +16,8 @@ import {
 async function openCard(page: Page, title: string) {
   await page.getByText(title, { exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Card details" });
-  await expect(dialog).toBeVisible();
+  // The dialog focuses Close just after it opens. Typing sooner loses focus and saves.
+  await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
   return dialog;
 }
 
