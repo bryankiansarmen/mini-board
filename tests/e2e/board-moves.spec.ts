@@ -65,7 +65,8 @@ async function setUpBoard(
 // count.
 async function boardRequestsDuring(page: Page, act: () => Promise<void>) {
   // Setting up leaves refetches behind, and each new column restarts the
-  // subscription, which refetches. A reload with a live subscription is quiet.
+  // subscription, which refetches. A reloaded page refetches once, when its
+  // subscription goes live, and is quiet after that.
   await page.reload();
   const live = page.locator('[data-realtime="SUBSCRIBED"]');
   await expect(live).toBeVisible({ timeout: 15_000 });
@@ -142,6 +143,8 @@ test("a card just added takes drops, and so do the gap and the space around it",
   await expect(cardTitles(page, "Doing")).toHaveText(["Mover", "Three"]);
 
   // In the gap between two cards, found by a pointer that is over neither.
+  // Hovering waits for the cards to stop moving before they are measured.
+  await card("Mover").hover();
   const above = (await card("One").locator("xpath=..").boundingBox())!;
   const below = (await card("Two").locator("xpath=..").boundingBox())!;
   const from = (await card("Mover").boundingBox())!;

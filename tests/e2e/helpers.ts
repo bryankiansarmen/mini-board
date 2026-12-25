@@ -171,9 +171,11 @@ export async function dragCardTo(
   cardTitle: string,
   target: Locator,
 ) {
-  const cardBox = await page
-    .getByText(cardTitle, { exact: true })
-    .boundingBox();
+  const card = page.getByText(cardTitle, { exact: true });
+  // Hovering waits for the card to stop moving. An earlier drop can still be
+  // sliding the cards into place, which would put another one under the mouse.
+  await card.hover();
+  const cardBox = await card.boundingBox();
   const targetBox = await target.boundingBox();
   expect(cardBox).not.toBeNull();
   expect(targetBox).not.toBeNull();
