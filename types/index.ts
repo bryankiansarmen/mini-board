@@ -42,6 +42,7 @@ export type ColumnRow = {
   title: string;
   position: number;
   created_at: string;
+  updated_at: string;
 };
 
 export type CardRow = {

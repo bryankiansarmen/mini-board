@@ -426,9 +426,9 @@ test("a late live event does not undo a saved move", async ({ page }) => {
   await expect(trigger).toBeFocused();
 });
 
-// Columns have no version yet, so the board accepts old events (issue #8). Each
-// test is marked as an expected failure only just before its last check, so
-// that a problem in the steps before it still fails the test.
+// A deleted column can still come back (issue #13). That test is marked as an
+// expected failure only just before its last check, so that a problem in the
+// steps before it still fails the test.
 test.describe("a late live event about a column", () => {
   const headings = (page: Page) => page.getByRole("heading", { level: 3 });
 
@@ -496,7 +496,6 @@ test.describe("a late live event about a column", () => {
     releaseFirstRename();
 
     await page.waitForTimeout(500);
-    test.fail();
     await expect(headings(page)).toHaveText(["Ready"]);
   });
 
@@ -511,7 +510,6 @@ test.describe("a late live event about a column", () => {
     releaseFirstMove();
 
     await page.waitForTimeout(500);
-    test.fail();
     await expect(headings(page)).toHaveText(["One", "Two"]);
   });
 

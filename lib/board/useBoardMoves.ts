@@ -7,8 +7,6 @@ import {
   renormalizeColumnPositions,
   reorderColumn,
 } from "@/lib/columns/actions";
-
-import type { Positioned } from "@/lib/columns/position";
 import { detectPositionDrift } from "@/lib/shared/normalize";
 import {
   cardPlaces,
@@ -34,17 +32,19 @@ async function save<T extends { error?: string }>(
   }
 }
 
-// Applies the positions a re-spacing wrote, some of them even if it failed part
-// of the way. The move that asked for it is already saved, so a failure is only
-// logged and the next move asks again.
-async function respace(
-  action: () => Promise<{ error?: string; positions?: Positioned[] }>,
-  apply: (positions: Positioned[]) => void,
+// Applies what a re-spacing wrote, some of it even if it failed part of the way.
+// The move that asked for it is already saved, so a failure is only logged and
+// the next move asks again.
+async function respace<T extends { error?: string }>(
+  action: () => Promise<T>,
+  apply: (result: T) => void,
 ) {
   try {
-    const { error, positions } = await action();
-    if (positions) apply(positions);
-    if (error) console.error("Failed to re-space positions:", error);
+    const result = await action();
+    apply(result);
+    if (result.error) {
+      console.error("Failed to re-space positions:", result.error);
+    }
   } catch (error) {
     console.error(
       "Failed to re-space positions:",
@@ -124,8 +124,9 @@ export function useBoardMoves({
       await cardRespacing.run(() =>
         respace(
           () => renormalizeCardPositions(place.columnId),
-          (respacedTo) => {
-            useBoardStore.getState().respaceCards(place.columnId, respacedTo);
+          ({ positions: written }) => {
+            if (!written) return;
+            useBoardStore.getState().respaceCards(place.columnId, written);
             onCardsChange(useBoardStore.getState().cards);
           },
         ),
@@ -153,6 +154,11 @@ export function useBoardMoves({
     onColumnsChange(useBoardStore.getState().columns);
 
     const saved = await save(() => reorderColumn(columnId, position));
+    // Before settling, for the same reason as a card.
+    if (saved?.column) {
+      useBoardStore.getState().applySavedColumns([saved.column]);
+      onColumnsChange(useBoardStore.getState().columns);
+    }
     const revert = columnPositions.settle(columnId, position, saved !== null);
     if (revert) {
       useBoardStore
@@ -170,8 +176,9 @@ export function useBoardMoves({
       await columnRespacing.run(() =>
         respace(
           () => renormalizeColumnPositions(boardId),
-          (respacedTo) => {
-            useBoardStore.getState().respaceColumns(respacedTo);
+          ({ columns: written }) => {
+            if (!written) return;
+            useBoardStore.getState().applySavedColumns(written);
             onColumnsChange(useBoardStore.getState().columns);
           },
         ),
