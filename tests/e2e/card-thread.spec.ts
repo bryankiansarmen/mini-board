@@ -24,9 +24,7 @@ async function setup(page: Page) {
 }
 
 async function openCard(page: Page) {
-  await column(page, "To Do")
-    .getByText("Thread Card", { exact: true })
-    .click();
+  await column(page, "To Do").getByText("Thread Card", { exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Card details" });
   await expect(dialog).toBeVisible();
   return dialog;
@@ -126,8 +124,10 @@ test("threads load when the live channel cannot connect", async ({ page }) => {
 test("an item added by a teammate stays when the board re-renders", async ({
   browser,
 }) => {
-  const { owner, member, ownerContext, memberContext } =
-    await setupSharedBoard(browser, ["To Do"]);
+  const { owner, member, ownerContext, memberContext } = await setupSharedBoard(
+    browser,
+    ["To Do"],
+  );
   await addCard(owner, "To Do", "Thread Card");
 
   const memberDialog = await openCard(member);
@@ -194,8 +194,10 @@ const SAVE_FAILED = "Couldn't save. Check your connection and try again.";
 test("a late reply does not undo a teammate's newer change", async ({
   browser,
 }) => {
-  const { owner, member, ownerContext, memberContext } =
-    await setupSharedBoard(browser, ["To Do"]);
+  const { owner, member, ownerContext, memberContext } = await setupSharedBoard(
+    browser,
+    ["To Do"],
+  );
   await addCard(owner, "To Do", "Thread Card");
   const ownerDialog = await openCard(owner);
   const memberDialog = await openCard(member);

@@ -42,9 +42,7 @@ export function computeCardMove(
   // Dropping a card onto itself is always a no-op.
   if (overCardId === activeCardId) return null;
 
-  const column = sortCards(
-    cards.filter((c) => c.column_id === targetColumnId),
-  );
+  const column = sortCards(cards.filter((c) => c.column_id === targetColumnId));
   const dest = column.filter((c) => c.id !== activeCardId);
 
   let targetIndex = dest.length;
@@ -92,9 +90,7 @@ export function neighborMove(
   const card = cards.find((c) => c.id === cardId);
   if (!card) return null;
 
-  const column = sortCards(
-    cards.filter((c) => c.column_id === card.column_id),
-  );
+  const column = sortCards(cards.filter((c) => c.column_id === card.column_id));
   const from = column.findIndex((c) => c.id === cardId);
   const dest = column.filter((c) => c.id !== cardId);
   const step = direction === "up" ? -1 : 1;

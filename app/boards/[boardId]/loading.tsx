@@ -1,6 +1,9 @@
 export default function BoardLoading() {
   return (
-    <main className="flex h-dvh min-h-[28rem] flex-col" aria-label="Loading board">
+    <main
+      className="flex h-dvh min-h-[28rem] flex-col"
+      aria-label="Loading board"
+    >
       {/* Top accent loading bar */}
       <div className="h-1 w-full overflow-hidden bg-[var(--color-surface-raised)]">
         <div className="h-full w-1/3 animate-[pulse_1s_infinite] bg-[var(--color-accent)]" />

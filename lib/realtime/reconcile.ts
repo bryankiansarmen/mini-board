@@ -107,7 +107,9 @@ export function reconcileComments(
   const incoming = payload.new;
   const exists = comments.some((comment) => comment.id === incoming.id);
   const next = exists
-    ? comments.map((comment) => (comment.id === incoming.id ? incoming : comment))
+    ? comments.map((comment) =>
+        comment.id === incoming.id ? incoming : comment,
+      )
     : [...comments, incoming];
   return sortComments(next);
 }

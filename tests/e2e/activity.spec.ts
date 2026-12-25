@@ -1,5 +1,13 @@
 import { expect, test } from "@playwright/test";
-import { addCard as addCardToColumn, cardTitles, column, createBoard, dragCardTo, signUp as signUpUser, joinWithCode } from "./helpers";
+import {
+  addCard as addCardToColumn,
+  cardTitles,
+  column,
+  createBoard,
+  dragCardTo,
+  signUp as signUpUser,
+  joinWithCode,
+} from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -26,12 +34,13 @@ async function openBoardsPage(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  const link = page
-    .getByRole("link", { name: new RegExp(workspaceName) });
+  const link = page.getByRole("link", { name: new RegExp(workspaceName) });
   await link.waitFor({ state: "visible" });
   await link.click();
   await expect(page).toHaveURL(/\/workspaces\/.+\/boards/, { timeout: 10000 });
-  await expect(page.getByRole("button", { name: "Create board" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create board" }),
+  ).toBeVisible();
 }
 
 async function openBoard(
@@ -45,10 +54,7 @@ async function openBoard(
   ).toBeVisible();
 }
 
-async function addColumn(
-  page: import("@playwright/test").Page,
-  title: string,
-) {
+async function addColumn(page: import("@playwright/test").Page, title: string) {
   await page.getByLabel("Column title").fill(title);
   await page.getByRole("button", { name: "Create column" }).click();
   await expect(
@@ -69,9 +75,7 @@ async function generateInvite(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("button", { name: `Invite ${workspaceName}` })
-    .click();
+  await page.getByRole("button", { name: `Invite ${workspaceName}` }).click();
   const code = await page.getByTestId("invite-code").textContent();
   expect(code).toMatch(CODE_PATTERN);
   return code!;
@@ -108,7 +112,9 @@ test("activity feed shows entries after card and column actions", async ({
 
   // Wait for activity entries to appear (Realtime may take a moment).
   const feedList = feed.getByRole("log", { name: "Activity feed" });
-  await expect(feedList.getByText("created").first()).toBeVisible({ timeout: 15_000 });
+  await expect(feedList.getByText("created").first()).toBeVisible({
+    timeout: 15_000,
+  });
 
   // Verify at least 2 activity entries exist (column + card creates). Entries
   // are written after each response, so wait rather than count once.
@@ -147,7 +153,10 @@ test("activity feed persists across a hard reload", async ({ browser }) => {
 
   // Wait for at least one entry.
   await expect(
-    feed.getByRole("log", { name: "Activity feed" }).getByText("created").first(),
+    feed
+      .getByRole("log", { name: "Activity feed" })
+      .getByText("created")
+      .first(),
   ).toBeVisible({ timeout: 15_000 });
 
   // Close and reload.
@@ -159,10 +168,15 @@ test("activity feed persists across a hard reload", async ({ browser }) => {
 
   // Reopen activity feed; entries should persist.
   await page.getByRole("button", { name: "Activity" }).click();
-  const reloadedFeed = page.getByRole("complementary", { name: "Activity feed" });
+  const reloadedFeed = page.getByRole("complementary", {
+    name: "Activity feed",
+  });
   await expect(reloadedFeed).toBeVisible();
   await expect(
-    reloadedFeed.getByRole("log", { name: "Activity feed" }).getByText("created").first(),
+    reloadedFeed
+      .getByRole("log", { name: "Activity feed" })
+      .getByText("created")
+      .first(),
   ).toBeVisible({ timeout: 15_000 });
 
   await context.close();
@@ -208,16 +222,18 @@ test("activity feed syncs in real time across two browser contexts", async ({
 
   // Open member's activity feed.
   await member.getByRole("button", { name: "Activity" }).click();
-  const memberFeed = member.getByRole("complementary", { name: "Activity feed" });
+  const memberFeed = member.getByRole("complementary", {
+    name: "Activity feed",
+  });
   await expect(memberFeed).toBeVisible();
 
   // Owner adds a new card. The member's feed should show it via Realtime.
   await addCard(owner, "New Sync Card");
 
   const memberFeedList = memberFeed.getByRole("log", { name: "Activity feed" });
-  await expect(
-    memberFeedList.getByText("created").last(),
-  ).toBeVisible({ timeout: 15_000 });
+  await expect(memberFeedList.getByText("created").last()).toBeVisible({
+    timeout: 15_000,
+  });
 
   await ownerContext.close();
   await memberContext.close();

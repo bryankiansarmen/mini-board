@@ -26,11 +26,11 @@ async function openBoardsPage(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("link", { name: new RegExp(workspaceName) })
-    .click();
+  await page.getByRole("link", { name: new RegExp(workspaceName) }).click();
   await expect(page).toHaveURL(/\/workspaces\/.+\/boards/);
-  await expect(page.getByRole("button", { name: "Create board" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create board" }),
+  ).toBeVisible();
 }
 
 async function openBoard(
@@ -44,10 +44,7 @@ async function openBoard(
   ).toBeVisible();
 }
 
-async function addColumn(
-  page: import("@playwright/test").Page,
-  title: string,
-) {
+async function addColumn(page: import("@playwright/test").Page, title: string) {
   await page.getByLabel("Column title").fill(title);
   await page.getByRole("button", { name: "Create column" }).click();
   await expect(
@@ -78,9 +75,7 @@ async function generateInvite(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("button", { name: `Invite ${workspaceName}` })
-    .click();
+  await page.getByRole("button", { name: `Invite ${workspaceName}` }).click();
   const code = await page.getByTestId("invite-code").textContent();
   expect(code).toMatch(CODE_PATTERN);
   return code!;
@@ -108,7 +103,10 @@ async function dragCardToColumn(
   const targetBox = await target.boundingBox();
   expect(cardBox).not.toBeNull();
   expect(targetBox).not.toBeNull();
-  await page.mouse.move(cardBox!.x + cardBox!.width / 2, cardBox!.y + cardBox!.height / 2);
+  await page.mouse.move(
+    cardBox!.x + cardBox!.width / 2,
+    cardBox!.y + cardBox!.height / 2,
+  );
   await page.mouse.down();
   await page.mouse.move(
     targetBox!.x + targetBox!.width / 2,

@@ -7,11 +7,7 @@ import {
 import { sortCards } from "@/lib/realtime/reconcile";
 import type { CardRow } from "@/types";
 
-const card = (
-  id: string,
-  columnId: string,
-  position: number,
-): CardRow => ({
+const card = (id: string, columnId: string, position: number): CardRow => ({
   id,
   column_id: columnId,
   title: `Card ${id}`,
@@ -89,8 +85,14 @@ describe("computeCardMove", () => {
 
   it("drops after the target when dragging down a column", () => {
     const cards = [card("a", "c1", 0), card("b", "c1", 1), card("c", "c1", 2)];
-    expect(computeCardMove(cards, "b", "c1", "c")).toEqual({ columnId: "c1", position: 3 });
-    expect(computeCardMove(cards, "a", "c1", "b")).toEqual({ columnId: "c1", position: 1.5 });
+    expect(computeCardMove(cards, "b", "c1", "c")).toEqual({
+      columnId: "c1",
+      position: 3,
+    });
+    expect(computeCardMove(cards, "a", "c1", "b")).toEqual({
+      columnId: "c1",
+      position: 1.5,
+    });
   });
 
   // With b hidden by a filter, a and c look like neighbors.
@@ -128,13 +130,25 @@ describe("neighborMove", () => {
   }
 
   it("moves one place up or down within the column", () => {
-    expect(neighborMove(cards, "c", "up")).toEqual({ columnId: "c1", position: 0.5 });
-    expect(neighborMove(cards, "a", "down")).toEqual({ columnId: "c1", position: 1.5 });
+    expect(neighborMove(cards, "c", "up")).toEqual({
+      columnId: "c1",
+      position: 0.5,
+    });
+    expect(neighborMove(cards, "a", "down")).toEqual({
+      columnId: "c1",
+      position: 1.5,
+    });
   });
 
   it("moves to either end of the column", () => {
-    expect(neighborMove(cards, "b", "up")).toEqual({ columnId: "c1", position: -1 });
-    expect(neighborMove(cards, "b", "down")).toEqual({ columnId: "c1", position: 3 });
+    expect(neighborMove(cards, "b", "up")).toEqual({
+      columnId: "c1",
+      position: -1,
+    });
+    expect(neighborMove(cards, "b", "down")).toEqual({
+      columnId: "c1",
+      position: 3,
+    });
   });
 
   it("returns null at the ends and for an unknown card", () => {

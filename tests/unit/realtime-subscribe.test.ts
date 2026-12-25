@@ -94,7 +94,12 @@ describe("subscribeToTables", () => {
       channelName: "board-1",
       bindings: [
         ...bindings,
-        { table: "activity_log", filter: "board_id=eq.1", event: "INSERT", onChange },
+        {
+          table: "activity_log",
+          filter: "board_id=eq.1",
+          event: "INSERT",
+          onChange,
+        },
       ],
     });
     await flush();
@@ -103,12 +108,22 @@ describe("subscribeToTables", () => {
     expect(fake.channel.on.mock.calls).toEqual([
       [
         "postgres_changes",
-        { event: "*", schema: "public", table: "cards", filter: "column_id=in.(a)" },
+        {
+          event: "*",
+          schema: "public",
+          table: "cards",
+          filter: "column_id=in.(a)",
+        },
         onChange,
       ],
       [
         "postgres_changes",
-        { event: "INSERT", schema: "public", table: "activity_log", filter: "board_id=eq.1" },
+        {
+          event: "INSERT",
+          schema: "public",
+          table: "activity_log",
+          filter: "board_id=eq.1",
+        },
         onChange,
       ],
     ]);

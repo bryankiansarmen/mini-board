@@ -15,9 +15,7 @@ export const EMPTY_FILTER: CardFilter = {
 
 export function isFilterActive(filter: CardFilter): boolean {
   return (
-    filter.text.trim() !== "" ||
-    filter.assignee !== null ||
-    filter.due !== null
+    filter.text.trim() !== "" || filter.assignee !== null || filter.due !== null
   );
 }
 

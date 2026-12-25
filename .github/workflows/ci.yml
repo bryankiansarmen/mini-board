@@ -1,0 +1,27 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  node:
+    uses: bryankiansarmen/software-factory/.github/workflows/node-ci.yml@v1
+    with:
+      # The browser tests need a local Supabase, which the shared CI doesn't start yet.
+      e2e: false
+      # Placeholders: the build inlines these but never connects to anything.
+      env: |
+        NEXT_PUBLIC_SUPABASE_URL=http://127.0.0.1:54321
+        NEXT_PUBLIC_SUPABASE_ANON_KEY=placeholder-anon-key
+
+  secrets:
+    uses: bryankiansarmen/software-factory/.github/workflows/secret-scan.yml@v1

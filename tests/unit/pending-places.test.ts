@@ -55,7 +55,6 @@ function echo<T extends { id: string }>(
 // once, then apply whatever revert the settled save asks for. Every test has to
 // settle all its moves, because the trackers outlive it.
 function cardMoves() {
-
   const shown = (): CardPlace => ({
     columnId: store().cards[0].column_id,
     position: store().cards[0].position,
@@ -76,7 +75,6 @@ function cardMoves() {
 }
 
 function columnMoves() {
-
   const shown = () => store().columns[0].position;
   return {
     shown,

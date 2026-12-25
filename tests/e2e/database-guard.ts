@@ -2,10 +2,7 @@
 // stack. Other projects run Supabase on this kind of machine too, possibly on
 // the port this app is configured for, so the container publishing the port
 // must be one of these by exact name.
-const GATEWAYS = [
-  "supabase_kong_mini-board",
-  "supabase_kong_mini-board-test",
-];
+const GATEWAYS = ["supabase_kong_mini-board", "supabase_kong_mini-board-test"];
 
 // Returns the database container behind the app's API URL, or throws.
 export function miniBoardDatabase(

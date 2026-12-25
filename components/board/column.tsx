@@ -1,15 +1,13 @@
 "use client";
 
-import {
-  useCallback,
-  useEffect,
-  useRef,
-  useState,
-  useTransition,
-} from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { unstable_rethrow } from "next/navigation";
 import { useDroppable } from "@dnd-kit/core";
-import { SortableContext, useSortable, verticalListSortingStrategy } from "@dnd-kit/sortable";
+import {
+  SortableContext,
+  useSortable,
+  verticalListSortingStrategy,
+} from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
 import { renameColumn } from "@/lib/columns/actions";
 import { deleteCard } from "@/lib/cards/actions";
@@ -18,12 +16,7 @@ import { CreateCardForm } from "@/components/board/create-card-form";
 import { SAVE_FAILED } from "@/lib/shared/messages";
 import { ActionMenu } from "@/components/ui/action-menu";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
-import type {
-  CardBadges,
-  CardRow,
-  ColumnRow,
-  MemberListItem,
-} from "@/types";
+import type { CardBadges, CardRow, ColumnRow, MemberListItem } from "@/types";
 
 export function Column({
   column,
@@ -224,10 +217,7 @@ export function Column({
                 className="w-full rounded-md border border-[var(--color-accent)] bg-[var(--color-surface)] px-2 py-1 text-sm text-[var(--color-text-primary)] focus:outline-none focus:ring-2 focus:ring-[var(--color-focus-ring)]"
               />
               {error && (
-                <p
-                  role="alert"
-                  className="text-xs text-[var(--color-danger)]"
-                >
+                <p role="alert" className="text-xs text-[var(--color-danger)]">
                   {error}
                 </p>
               )}
@@ -299,9 +289,7 @@ export function Column({
         ref={setListRef}
         data-card-list
         className={`min-h-0 overflow-y-auto p-2 transition-colors ${
-          isOver
-            ? "bg-[var(--color-accent-ghost)]"
-            : ""
+          isOver ? "bg-[var(--color-accent-ghost)]" : ""
         }`}
       >
         {cards.length === 0 ? (
@@ -338,7 +326,6 @@ export function Column({
             </div>
           </SortableContext>
         )}
-
       </div>
 
       <div className="shrink-0 px-2 pb-2">

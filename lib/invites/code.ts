@@ -23,7 +23,5 @@ export function generateInviteCode(): string {
 export function normalizeInviteCode(raw: string): string {
   const tidied = raw.trim().toUpperCase();
   const characters = tidied.replace(/[\s-]/g, "");
-  return characters.length === CODE_LENGTH
-    ? withSeparator(characters)
-    : tidied;
+  return characters.length === CODE_LENGTH ? withSeparator(characters) : tidied;
 }

@@ -1,9 +1,5 @@
 import { describe, expect, it } from "vitest";
-import {
-  formatDueDate,
-  isOverdue,
-  todayIso,
-} from "@/lib/cards/dates";
+import { formatDueDate, isOverdue, todayIso } from "@/lib/cards/dates";
 
 describe("todayIso", () => {
   it("returns today's date in YYYY-MM-DD format", () => {

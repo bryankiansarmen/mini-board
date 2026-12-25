@@ -187,10 +187,7 @@ test.describe("Accessibility Pass (axe-core & keyboard nav)", () => {
     await expect(menu).toBeHidden();
 
     // Verify card is now in Done column
-    const doneColumn = page
-      .locator("div")
-      .filter({ hasText: /^Done/ })
-      .first();
+    const doneColumn = page.locator("div").filter({ hasText: /^Done/ }).first();
     await expect(
       doneColumn.getByText("Accessible Card", { exact: true }),
     ).toBeVisible();

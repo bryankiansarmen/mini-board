@@ -23,11 +23,11 @@ async function openBoardsPage(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("link", { name: new RegExp(workspaceName) })
-    .click();
+  await page.getByRole("link", { name: new RegExp(workspaceName) }).click();
   await expect(page).toHaveURL(/\/workspaces\/.+\/boards/);
-  await expect(page.getByRole("button", { name: "Create board" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create board" }),
+  ).toBeVisible();
 }
 
 async function openBoard(
@@ -41,10 +41,7 @@ async function openBoard(
   ).toBeVisible();
 }
 
-async function addColumn(
-  page: import("@playwright/test").Page,
-  title: string,
-) {
+async function addColumn(page: import("@playwright/test").Page, title: string) {
   await page.getByLabel("Column title").fill(title);
   await page.getByRole("button", { name: "Create column" }).click();
   await expect(

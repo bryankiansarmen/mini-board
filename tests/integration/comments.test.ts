@@ -1,10 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createClient as createSupabaseClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import {
-  createComment,
-  deleteComment,
-} from "@/lib/comments/service";
+import { createComment, deleteComment } from "@/lib/comments/service";
 
 // Comment add/delete is plain RLS-authorized Supabase CRUD, exercised through
 // the service with user-scoped clients (anon key + the user's JWT), exactly

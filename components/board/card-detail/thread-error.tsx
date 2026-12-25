@@ -1,4 +1,3 @@
-
 export function ThreadError({
   message,
   onRetry,

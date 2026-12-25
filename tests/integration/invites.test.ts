@@ -67,7 +67,9 @@ beforeAll(async () => {
       email_confirm: true,
     });
     if (error || !data.user) {
-      throw new Error(`failed to create test user ${prefix}: ${error?.message}`);
+      throw new Error(
+        `failed to create test user ${prefix}: ${error?.message}`,
+      );
     }
     return data.user.id;
   };
@@ -83,7 +85,9 @@ beforeAll(async () => {
     .select("id")
     .single();
   if (workspaceError || !workspace) {
-    throw new Error(`failed to create test workspace: ${workspaceError?.message}`);
+    throw new Error(
+      `failed to create test workspace: ${workspaceError?.message}`,
+    );
   }
   workspaceId = workspace.id;
 
@@ -223,13 +227,11 @@ describe("workspace_invite_codes: direct RLS checks", () => {
   });
 
   it("denies direct client insert on workspace_invite_codes (RLS negative test)", async () => {
-    const { error } = await memberClient
-      .from("workspace_invite_codes")
-      .insert({
-        workspace_id: workspaceId,
-        code: "TEST-CODE",
-        created_by: memberId,
-      });
+    const { error } = await memberClient.from("workspace_invite_codes").insert({
+      workspace_id: workspaceId,
+      code: "TEST-CODE",
+      created_by: memberId,
+    });
 
     expect(error).not.toBeNull();
   });

@@ -65,12 +65,8 @@ type BoardCardsState = {
     previous: number,
   ) => void;
   respaceColumns: (positions: Positioned[]) => void;
-  reconcileCard: (
-    payload: RealtimePostgresChangesPayload<CardRow>,
-  ) => void;
-  reconcileColumn: (
-    payload: RealtimePostgresChangesPayload<ColumnRow>,
-  ) => void;
+  reconcileCard: (payload: RealtimePostgresChangesPayload<CardRow>) => void;
+  reconcileColumn: (payload: RealtimePostgresChangesPayload<ColumnRow>) => void;
 };
 
 export const useBoardStore = create<BoardCardsState>((set) => ({

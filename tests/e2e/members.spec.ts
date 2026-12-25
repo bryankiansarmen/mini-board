@@ -57,9 +57,7 @@ test("owner can view the member list and manage members; the Owner row has no se
   await pageA.getByRole("button", { name: "Create workspace" }).click();
   await expect(pageA.getByText(workspaceName)).toBeVisible();
 
-  await pageA
-    .getByRole("button", { name: `Invite ${workspaceName}` })
-    .click();
+  await pageA.getByRole("button", { name: `Invite ${workspaceName}` }).click();
   const code = await pageA.getByTestId("invite-code").textContent();
   expect(code).toMatch(CODE_PATTERN);
 
@@ -106,9 +104,7 @@ test("a plain member sees the member list but no remove/promote actions", async 
   await pageA.getByRole("button", { name: "Create workspace" }).click();
   await expect(pageA.getByText(workspaceName)).toBeVisible();
 
-  await pageA
-    .getByRole("button", { name: `Invite ${workspaceName}` })
-    .click();
+  await pageA.getByRole("button", { name: `Invite ${workspaceName}` }).click();
   const code = await pageA.getByTestId("invite-code").textContent();
   expect(code).toMatch(CODE_PATTERN);
 

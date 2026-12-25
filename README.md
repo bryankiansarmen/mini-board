@@ -26,17 +26,17 @@ Post-MVP (out of scope): guest/viewer read-only links, email invites, file attac
 
 ## Tech Stack
 
-| Layer | Choice |
-|---|---|
-| Framework | Next.js (App Router, TypeScript) |
-| Styling | Tailwind CSS (v4) with CSS custom properties design tokens |
-| Client state | Zustand |
-| Drag-and-drop | dnd-kit |
-| Accessibility | focus-trap-react, axe-core |
-| Testing | Vitest (unit & integration), Playwright (E2E) |
-| Backend | Supabase (Postgres, Auth, Realtime) |
+| Layer               | Choice                                                              |
+| ------------------- | ------------------------------------------------------------------- |
+| Framework           | Next.js (App Router, TypeScript)                                    |
+| Styling             | Tailwind CSS (v4) with CSS custom properties design tokens          |
+| Client state        | Zustand                                                             |
+| Drag-and-drop       | dnd-kit                                                             |
+| Accessibility       | focus-trap-react, axe-core                                          |
+| Testing             | Vitest (unit & integration), Playwright (E2E)                       |
+| Backend             | Supabase (Postgres, Auth, Realtime)                                 |
 | Elevated operations | Next.js Route Handlers + Supabase service-role client (server-only) |
-| Hosting | Vercel + Supabase |
+| Hosting             | Vercel + Supabase                                                   |
 
 Authorization is enforced by Postgres Row-Level Security not duplicated in application code. The browser client only uses the Supabase anon key; the service-role key exists solely in Route Handlers.
 
@@ -81,17 +81,18 @@ Open [http://localhost:3000](http://localhost:3000).
 
 ## Scripts
 
-| Script | Description |
-|---|---|
-| `npm run dev` | Start the development server |
-| `npm run build` | Build the production bundle |
-| `npm run start` | Run the production server |
-| `npm run lint` | Run ESLint check |
-| `npm run typecheck` | Run TypeScript type checking (`tsc --noEmit`) |
-| `npm run test` | Run unit tests with Vitest |
-| `npm run test:unit` | Run unit test suite |
+| Script                     | Description                                                       |
+| -------------------------- | ----------------------------------------------------------------- |
+| `npm run dev`              | Start the development server                                      |
+| `npm run build`            | Build the production bundle                                       |
+| `npm run start`            | Run the production server                                         |
+| `npm run lint`             | Run ESLint check                                                  |
+| `npm run format`           | Format all files with Prettier                                    |
+| `npm run typecheck`        | Generate Next.js route types, then run TypeScript type checking   |
+| `npm run test`             | Run unit tests with Vitest                                        |
+| `npm run test:unit`        | Run unit test suite                                               |
 | `npm run test:integration` | Run database integration tests with Vitest against local Supabase |
-| `npm run test:e2e` | Run end-to-end browser tests with Playwright |
+| `npm run test:e2e`         | Run end-to-end browser tests with Playwright                      |
 
 ## Project Structure
 
@@ -131,7 +132,7 @@ types/                      → domain types mirroring Supabase schema
 
 ## Testing & Quality Verification
 
-Local verification is enforced before merging or deploying:
+GitHub Actions checks formatting, linting, types, unit tests, the build, dependencies and secrets on every pull request. The integration and E2E tests need local Supabase, so run them before merging:
 
 - **Unit tests**: `npm run test:unit`
 - **Integration tests**: `npm run test:integration` (tests RLS policies & service queries against local Supabase)

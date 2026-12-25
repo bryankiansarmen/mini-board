@@ -46,7 +46,8 @@ export function useBoardPresence({
           const list: PresenceState[] = [];
 
           for (const userId in state) {
-            const presences = state[userId] as Record<string, unknown>[] | undefined;
+            const presences = state[userId] as
+              Record<string, unknown>[] | undefined;
             if (presences && presences[0]) {
               const first = presences[0] as Record<string, unknown>;
               list.push({

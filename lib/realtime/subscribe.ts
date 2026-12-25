@@ -5,17 +5,11 @@ import type {
 } from "@supabase/supabase-js";
 
 export type RealtimeStatus =
-  | "CONNECTING"
-  | "SUBSCRIBED"
-  | "CHANNEL_ERROR"
-  | "TIMED_OUT"
-  | "CLOSED";
+  "CONNECTING" | "SUBSCRIBED" | "CHANNEL_ERROR" | "TIMED_OUT" | "CLOSED";
 
 export function isConnectionLost(status: RealtimeStatus): boolean {
   return (
-    status === "CHANNEL_ERROR" ||
-    status === "TIMED_OUT" ||
-    status === "CLOSED"
+    status === "CHANNEL_ERROR" || status === "TIMED_OUT" || status === "CLOSED"
   );
 }
 

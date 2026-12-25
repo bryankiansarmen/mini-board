@@ -154,8 +154,8 @@ export function MemberList({
           if (memberToRemove) void remove(memberToRemove.user_id);
         }}
       >
-        {memberToRemove?.email ?? "Unknown user"} will lose access to every board
-        in this workspace.
+        {memberToRemove?.email ?? "Unknown user"} will lose access to every
+        board in this workspace.
       </ConfirmDialog>
     </div>
   );

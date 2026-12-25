@@ -54,7 +54,9 @@ async function createColumn(
     .select("id, title, position")
     .single();
   if (error) {
-    throw new Error(`failed to create test column "${title}": ${error.message}`);
+    throw new Error(
+      `failed to create test column "${title}": ${error.message}`,
+    );
   }
   return data;
 }
@@ -282,14 +284,8 @@ describe("columns: reorder (fractional position)", () => {
     const c = await createColumn(ownerClient, "Swap C", 1002);
 
     // Move C to the front, then B to the front: fractional halving.
-    await ownerClient
-      .from("columns")
-      .update({ position: -1 })
-      .eq("id", c.id);
-    await ownerClient
-      .from("columns")
-      .update({ position: -1.5 })
-      .eq("id", b.id);
+    await ownerClient.from("columns").update({ position: -1 }).eq("id", c.id);
+    await ownerClient.from("columns").update({ position: -1.5 }).eq("id", b.id);
 
     const { data } = await ownerClient
       .from("columns")
@@ -299,7 +295,9 @@ describe("columns: reorder (fractional position)", () => {
       .order("position", { ascending: true });
 
     const rows = data ?? [];
-    const titles = rows.filter((r) => r.title.startsWith("Swap")).map((r) => r.title);
+    const titles = rows
+      .filter((r) => r.title.startsWith("Swap"))
+      .map((r) => r.title);
     expect(titles).toEqual(["Swap B", "Swap C", "Swap A"]);
   });
 });

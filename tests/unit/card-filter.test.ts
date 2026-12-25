@@ -73,12 +73,9 @@ describe("filterCards", () => {
     expect(matches(cards, { assignee: "unassigned" })).toEqual(["free"]);
   });
 
-  const dated = [
-    "2026-12-22",
-    "2026-12-23",
-    "2026-12-29",
-    "2026-12-30",
-  ].map((due_date) => card(due_date, { due_date }));
+  const dated = ["2026-12-22", "2026-12-23", "2026-12-29", "2026-12-30"].map(
+    (due_date) => card(due_date, { due_date }),
+  );
 
   it("finds cards due before today", () => {
     expect(matches([...dated, card("none")], { due: "overdue" })).toEqual([

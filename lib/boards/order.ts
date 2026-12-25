@@ -34,9 +34,7 @@ export function placeBoard<T extends Positioned>(
   const spaced = respaceIfDrifted(sortBoards(boards));
   return respaceIfDrifted(
     sortBoards(
-      spaced.map((board) =>
-        board.id === id ? { ...board, position } : board,
-      ),
+      spaced.map((board) => (board.id === id ? { ...board, position } : board)),
     ),
   );
 }

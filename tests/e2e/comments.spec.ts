@@ -32,11 +32,11 @@ async function openBoardsPage(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("link", { name: new RegExp(workspaceName) })
-    .click();
+  await page.getByRole("link", { name: new RegExp(workspaceName) }).click();
   await expect(page).toHaveURL(/\/workspaces\/.+\/boards/);
-  await expect(page.getByRole("button", { name: "Create board" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create board" }),
+  ).toBeVisible();
 }
 
 async function openBoard(
@@ -50,10 +50,7 @@ async function openBoard(
   ).toBeVisible();
 }
 
-async function addColumn(
-  page: import("@playwright/test").Page,
-  title: string,
-) {
+async function addColumn(page: import("@playwright/test").Page, title: string) {
   await page.getByLabel("Column title").fill(title);
   await page.getByRole("button", { name: "Create column" }).click();
   await expect(
@@ -74,9 +71,7 @@ async function generateInvite(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("button", { name: `Invite ${workspaceName}` })
-    .click();
+  await page.getByRole("button", { name: `Invite ${workspaceName}` }).click();
   const code = await page.getByTestId("invite-code").textContent();
   expect(code).toMatch(CODE_PATTERN);
   return code!;
@@ -94,8 +89,9 @@ function postedComment(
 // Locates the comment row containing `body` so its controls can be scoped
 // (several "Delete comment" buttons can coexist in the thread).
 function commentRow(dialog: import("@playwright/test").Locator, body: string) {
-  return postedComment(dialog, body)
-    .locator("xpath=ancestor::div[contains(@class, 'group')]");
+  return postedComment(dialog, body).locator(
+    "xpath=ancestor::div[contains(@class, 'group')]",
+  );
 }
 
 // Adds a comment through the card detail modal and waits for it to render.
@@ -240,8 +236,12 @@ test("a comment added in one context appears in another, and only its author can
 
   // Owner adds a comment; the member's open modal must reflect it via
   // Realtime, within a bounded wait and with no manual refresh.
-  await ownerDialog.getByLabel("Add comment", { exact: true }).fill("Owner's comment");
-  await ownerDialog.getByRole("button", { name: "Comment", exact: true }).click();
+  await ownerDialog
+    .getByLabel("Add comment", { exact: true })
+    .fill("Owner's comment");
+  await ownerDialog
+    .getByRole("button", { name: "Comment", exact: true })
+    .click();
   await expect(postedComment(ownerDialog, "Owner's comment")).toBeVisible();
 
   const ownerComment = commentRow(memberDialog, "Owner's comment");
@@ -254,8 +254,12 @@ test("a comment added in one context appears in another, and only its author can
 
   // The member's own comment is deletable, and the owner sees it appear and
   // disappear in real time.
-  await memberDialog.getByLabel("Add comment", { exact: true }).fill("Member's comment");
-  await memberDialog.getByRole("button", { name: "Comment", exact: true }).click();
+  await memberDialog
+    .getByLabel("Add comment", { exact: true })
+    .fill("Member's comment");
+  await memberDialog
+    .getByRole("button", { name: "Comment", exact: true })
+    .click();
   await expect(postedComment(ownerDialog, "Member's comment")).toBeVisible({
     timeout: 15_000,
   });
@@ -283,8 +287,10 @@ test("each comment names its author and when it was posted", async ({
 }) => {
   test.slow();
   // The owner's board was loaded before the member joined.
-  const { owner, member, ownerContext, memberContext } =
-    await setupSharedBoard(browser, ["To Do"]);
+  const { owner, member, ownerContext, memberContext } = await setupSharedBoard(
+    browser,
+    ["To Do"],
+  );
   // The member adds the card: a save by the owner would reload the owner's
   // member list by itself.
   await addCardTo(member, "To Do", "Signed Card");
@@ -438,7 +444,10 @@ test("on touch, the delete buttons in a card are visible", async ({
   await dialog.getByRole("button", { name: "Add", exact: true }).tap();
 
   for (const name of ["Delete comment", "Delete item Step"]) {
-    await expect(dialog.getByRole("button", { name })).toHaveCSS("opacity", "1");
+    await expect(dialog.getByRole("button", { name })).toHaveCSS(
+      "opacity",
+      "1",
+    );
   }
 
   await context.close();

@@ -13,11 +13,14 @@ const tooEarly = () =>
 // Answers each request with the next response, and records what was sent.
 function serve(...responses: Response[]) {
   const sent: { url: string; body: string }[] = [];
-  vi.stubGlobal("fetch", async (input: RequestInfo | URL, init?: RequestInit) => {
-    const request = new Request(input, init);
-    sent.push({ url: request.url, body: await request.text() });
-    return responses.shift()!;
-  });
+  vi.stubGlobal(
+    "fetch",
+    async (input: RequestInfo | URL, init?: RequestInit) => {
+      const request = new Request(input, init);
+      sent.push({ url: request.url, body: await request.text() });
+      return responses.shift()!;
+    },
+  );
   return sent;
 }
 
@@ -80,9 +83,21 @@ describe("fetchRetryingFreshToken", () => {
 
   it.each([
     ["an expired token", { code: "PGRST303", message: "JWT expired" }, 401],
-    ["another code", { code: "PGRST301", message: "JWT issued at future" }, 401],
-    ["another status", { code: "PGRST303", message: "JWT issued at future" }, 403],
-    ["a server error", { code: "PGRST303", message: "JWT issued at future" }, 500],
+    [
+      "another code",
+      { code: "PGRST301", message: "JWT issued at future" },
+      401,
+    ],
+    [
+      "another status",
+      { code: "PGRST303", message: "JWT issued at future" },
+      403,
+    ],
+    [
+      "a server error",
+      { code: "PGRST303", message: "JWT issued at future" },
+      500,
+    ],
   ])("does not repeat %s", async (_case, body, status) => {
     const sent = serve(Response.json(body, { status }));
     const response = await settled(fetchRetryingFreshToken(URL));

@@ -153,7 +153,9 @@ beforeAll(async () => {
     .select("id")
     .single();
   if (column2Error || !column2) {
-    throw new Error(`failed to create second test column: ${column2Error?.message}`);
+    throw new Error(
+      `failed to create second test column: ${column2Error?.message}`,
+    );
   }
   column2Id = column2.id;
 
@@ -376,7 +378,8 @@ describe("cards: position re-normalization", () => {
         })
         .select("id, title, position")
         .single();
-      if (error) throw new Error(`insert failed for ${title}: ${error.message}`);
+      if (error)
+        throw new Error(`insert failed for ${title}: ${error.message}`);
       return data;
     };
 
@@ -701,10 +704,7 @@ describe("cards: cascade", () => {
     const a = await createCard(ownerClient, "Cascade A", 60);
     const b = await createCard(ownerClient, "Cascade B", 61);
 
-    const { error } = await service
-      .from("columns")
-      .delete()
-      .eq("id", columnId);
+    const { error } = await service.from("columns").delete().eq("id", columnId);
     expect(error).toBeNull();
 
     const { data: leftovers } = await service

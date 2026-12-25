@@ -3,11 +3,7 @@ import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { useBoardStore } from "@/lib/store/board";
 import type { CardRow, ColumnRow } from "@/types";
 
-const card = (
-  id: string,
-  columnId: string,
-  position: number,
-): CardRow => ({
+const card = (id: string, columnId: string, position: number): CardRow => ({
   id,
   column_id: columnId,
   title: `Card ${id}`,
@@ -20,11 +16,7 @@ const card = (
   updated_at: new Date().toISOString(),
 });
 
-const column = (
-  id: string,
-  boardId: string,
-  position: number,
-): ColumnRow => ({
+const column = (id: string, boardId: string, position: number): ColumnRow => ({
   id,
   board_id: boardId,
   title: `Column ${id}`,
@@ -41,7 +33,7 @@ function cardPayload(
     schema: "public",
     table: "cards",
     commit_timestamp: new Date().toISOString(),
-    new: eventType === "DELETE" ? {} : row ?? {},
+    new: eventType === "DELETE" ? {} : (row ?? {}),
     old: eventType === "INSERT" ? {} : { id: row?.id ?? "" },
     errors: [],
   } as RealtimePostgresChangesPayload<CardRow>;
@@ -93,7 +85,11 @@ describe("useBoardStore", () => {
   });
 
   it("re-sorts cards after an optimistic move", () => {
-    store().hydrateCards([card("a", "c1", 0), card("b", "c1", 1), card("c", "c1", 2)]);
+    store().hydrateCards([
+      card("a", "c1", 0),
+      card("b", "c1", 1),
+      card("c", "c1", 2),
+    ]);
     store().moveCardOptimistic("c", "c1", 0.5);
     expect(store().cards.map((c) => c.id)).toEqual(["a", "c", "b"]);
   });
@@ -102,28 +98,48 @@ describe("useBoardStore", () => {
     store().hydrateCards([card("a", "c1", 0), card("b", "c1", 1)]);
     store().moveCardOptimistic("a", "c2", 0);
     store().moveCardOptimistic("b", "c2", 1);
-    store().revertCardMove("a", { columnId: "c2", position: 0 }, { columnId: "c1", position: 0 });
-    expect(store().cards.find((c) => c.id === "a")).toMatchObject({ column_id: "c1", position: 0 });
-    expect(store().cards.find((c) => c.id === "b")).toMatchObject({ column_id: "c2", position: 1 });
+    store().revertCardMove(
+      "a",
+      { columnId: "c2", position: 0 },
+      { columnId: "c1", position: 0 },
+    );
+    expect(store().cards.find((c) => c.id === "a")).toMatchObject({
+      column_id: "c1",
+      position: 0,
+    });
+    expect(store().cards.find((c) => c.id === "b")).toMatchObject({
+      column_id: "c2",
+      position: 1,
+    });
   });
 
   it("does not revert a card a teammate has since moved", () => {
     store().hydrateCards([card("a", "c3", 5)]);
-    store().revertCardMove("a", { columnId: "c2", position: 0 }, { columnId: "c1", position: 0 });
+    store().revertCardMove(
+      "a",
+      { columnId: "c2", position: 0 },
+      { columnId: "c1", position: 0 },
+    );
     expect(store().cards[0]).toMatchObject({ column_id: "c3", position: 5 });
   });
 
   it("moves a column and updates its position", () => {
     store().hydrateColumns([column("x", "b1", 0), column("y", "b1", 1)]);
     store().moveColumnOptimistic("y", -1);
-    expect(store().columns.map((c) => [c.id, c.position])).toEqual([["y", -1], ["x", 0]]);
+    expect(store().columns.map((c) => [c.id, c.position])).toEqual([
+      ["y", -1],
+      ["x", 0],
+    ]);
   });
 
   it("reverts a failed column move", () => {
     store().hydrateColumns([column("x", "b1", 0), column("y", "b1", 1)]);
     store().moveColumnOptimistic("y", -1);
     store().revertColumnMove("y", -1, 1);
-    expect(store().columns.map((c) => [c.id, c.position])).toEqual([["x", 0], ["y", 1]]);
+    expect(store().columns.map((c) => [c.id, c.position])).toEqual([
+      ["x", 0],
+      ["y", 1],
+    ]);
   });
 
   it("does not revert a column a teammate has since moved", () => {
@@ -181,7 +197,9 @@ describe("useBoardStore", () => {
       .getState()
       .hydrateCards([card("a", "col-1", 0), card("b", "col-1", 1)]);
 
-    useBoardStore.getState().reconcileCard(cardPayload("DELETE", card("a", "col-1", 0)));
+    useBoardStore
+      .getState()
+      .reconcileCard(cardPayload("DELETE", card("a", "col-1", 0)));
 
     expect(useBoardStore.getState().cards.map((c) => c.id)).toEqual(["b"]);
   });

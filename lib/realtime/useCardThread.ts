@@ -13,14 +13,8 @@ import type {
   SupabaseClient,
 } from "@supabase/supabase-js";
 import { createClient } from "@/lib/supabase/client";
-import {
-  createThreadSync,
-  type PendingWrite,
-} from "@/lib/realtime/threadSync";
-import {
-  isConnectionLost,
-  subscribeToTables,
-} from "@/lib/realtime/subscribe";
+import { createThreadSync, type PendingWrite } from "@/lib/realtime/threadSync";
+import { isConnectionLost, subscribeToTables } from "@/lib/realtime/subscribe";
 
 export type CardThreadStatus = "loading" | "ready" | "error";
 

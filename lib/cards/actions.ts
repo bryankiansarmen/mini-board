@@ -28,7 +28,11 @@ export async function createCard(
   _prevState: CardFormState,
   formData: FormData,
 ): Promise<CardFormState> {
-  const parsed = parseTitle(formData.get("title"), "Card title", CARD_TITLE_MAX);
+  const parsed = parseTitle(
+    formData.get("title"),
+    "Card title",
+    CARD_TITLE_MAX,
+  );
   if (!parsed.ok) {
     return { error: parsed.error };
   }
@@ -90,7 +94,11 @@ export async function updateCard(
   _prevState: CardFormState,
   formData: FormData,
 ): Promise<CardFormState> {
-  const parsed = parseTitle(formData.get("title"), "Card title", CARD_TITLE_MAX);
+  const parsed = parseTitle(
+    formData.get("title"),
+    "Card title",
+    CARD_TITLE_MAX,
+  );
   if (!parsed.ok) {
     return { error: parsed.error };
   }
@@ -299,9 +307,7 @@ export async function renormalizeCardPositions(
   return { positions };
 }
 
-export async function deleteCard(
-  cardId: string,
-): Promise<{ error?: string }> {
+export async function deleteCard(cardId: string): Promise<{ error?: string }> {
   const context = await getActionContext("delete a card");
   if (!context.ok) {
     return { error: context.error };

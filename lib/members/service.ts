@@ -1,8 +1,7 @@
 import type { SupabaseClient } from "@supabase/supabase-js";
 
 export type RemoveMemberResult =
-  | { ok: true; removed: true }
-  | { ok: false; status: number; error: string };
+  { ok: true; removed: true } | { ok: false; status: number; error: string };
 
 export type ChangeMemberRoleResult =
   | { ok: true; userId: string; role: "admin" | "member" }
@@ -109,7 +108,11 @@ export async function changeMemberRole(
   const { workspaceId, targetUserId, callerId, role } = input;
 
   if (!VALID_ROLES.has(role)) {
-    return { ok: false, status: 400, error: "Role must be 'admin' or 'member'." };
+    return {
+      ok: false,
+      status: 400,
+      error: "Role must be 'admin' or 'member'.",
+    };
   }
 
   const { data: isAdmin, error: adminError } = await service.rpc(

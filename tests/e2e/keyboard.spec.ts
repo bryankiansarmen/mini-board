@@ -9,7 +9,6 @@ async function tabTo(page: Page, target: Locator) {
   }
 }
 
-
 test("a card can be handled from login to delete by keyboard alone", async ({
   page,
 }) => {

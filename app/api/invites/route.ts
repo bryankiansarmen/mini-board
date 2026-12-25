@@ -19,11 +19,17 @@ export async function POST(request: Request) {
     const body = await request.json();
     workspaceId = String(body?.workspaceId ?? "");
   } catch {
-    return NextResponse.json({ error: "Invalid request body." }, { status: 400 });
+    return NextResponse.json(
+      { error: "Invalid request body." },
+      { status: 400 },
+    );
   }
 
   if (!workspaceId) {
-    return NextResponse.json({ error: "workspaceId is required." }, { status: 400 });
+    return NextResponse.json(
+      { error: "workspaceId is required." },
+      { status: 400 },
+    );
   }
 
   const result = await createInviteCode(createServiceClient(), {
@@ -32,7 +38,10 @@ export async function POST(request: Request) {
   });
 
   if (!result.ok) {
-    return NextResponse.json({ error: result.error }, { status: result.status });
+    return NextResponse.json(
+      { error: result.error },
+      { status: result.status },
+    );
   }
 
   return NextResponse.json(

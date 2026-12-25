@@ -317,7 +317,11 @@ describe("boards: delete", () => {
   });
 
   it("DENIES a non-member (outsider) from deleting a board (RLS negative test)", async () => {
-    const board = await createBoard(ownerClient, "Outsider Protected Board", 53);
+    const board = await createBoard(
+      ownerClient,
+      "Outsider Protected Board",
+      53,
+    );
 
     const { error, data } = await outsiderClient
       .from("boards")

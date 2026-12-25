@@ -16,11 +16,7 @@ const cardAt = (id: string, left: number, top: number) => ({
 });
 const full: DropColumn = { id: "drop-1", list: box(0, 50, 100, 160) };
 const empty: DropColumn = { id: "drop-2", list: box(120, 50, 100, 60) };
-const cards = [
-  cardAt("a", 0, 60),
-  cardAt("b", 0, 110),
-  cardAt("c", 0, 160),
-];
+const cards = [cardAt("a", 0, 60), cardAt("b", 0, 110), cardAt("c", 0, 160)];
 
 function target(x: number, y: number, activeId = "other", list = cards) {
   return cardDropTarget({ x, y }, activeId, [full, empty], list);

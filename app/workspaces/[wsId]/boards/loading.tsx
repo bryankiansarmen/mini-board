@@ -1,6 +1,9 @@
 export default function WorkspaceBoardsLoading() {
   return (
-    <main className="flex min-h-full flex-1 flex-col" aria-label="Loading boards">
+    <main
+      className="flex min-h-full flex-1 flex-col"
+      aria-label="Loading boards"
+    >
       {/* Top accent loading bar */}
       <div className="h-1 w-full overflow-hidden bg-[var(--color-surface-raised)]">
         <div className="h-full w-1/3 animate-[pulse_1s_infinite] bg-[var(--color-accent)]" />
@@ -20,7 +23,10 @@ export default function WorkspaceBoardsLoading() {
           <div className="h-10 w-full animate-pulse rounded bg-[var(--color-surface-raised)]" />
         </div>
 
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3" aria-label="Loading board cards">
+        <div
+          className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3"
+          aria-label="Loading board cards"
+        >
           {[1, 2, 3].map((i) => (
             <div
               key={i}

@@ -123,7 +123,11 @@ export async function acceptInviteCode(
 
   const { error: memberError } = await service
     .from("workspace_members")
-    .insert({ workspace_id: invite.workspace_id, user_id: userId, role: "member" });
+    .insert({
+      workspace_id: invite.workspace_id,
+      user_id: userId,
+      role: "member",
+    });
 
   if (memberError) {
     if (memberError.code === PG_UNIQUE_VIOLATION) {

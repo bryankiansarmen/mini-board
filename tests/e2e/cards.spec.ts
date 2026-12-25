@@ -1,10 +1,4 @@
-import {
-  chromium,
-  devices,
-  expect,
-  test,
-  type Page,
-} from "@playwright/test";
+import { chromium, devices, expect, test, type Page } from "@playwright/test";
 import { createBoard, joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
@@ -32,11 +26,11 @@ async function openBoardsPage(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("link", { name: new RegExp(workspaceName) })
-    .click();
+  await page.getByRole("link", { name: new RegExp(workspaceName) }).click();
   await expect(page).toHaveURL(/\/workspaces\/.+\/boards/);
-  await expect(page.getByRole("button", { name: "Create board" })).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: "Create board" }),
+  ).toBeVisible();
 }
 
 async function openBoard(
@@ -50,10 +44,7 @@ async function openBoard(
   ).toBeVisible();
 }
 
-async function addColumn(
-  page: import("@playwright/test").Page,
-  title: string,
-) {
+async function addColumn(page: import("@playwright/test").Page, title: string) {
   await page.getByLabel("Column title").fill(title);
   await page.getByRole("button", { name: "Create column" }).click();
   await expect(
@@ -92,9 +83,7 @@ async function generateInvite(
   page: import("@playwright/test").Page,
   workspaceName: string,
 ) {
-  await page
-    .getByRole("button", { name: `Invite ${workspaceName}` })
-    .click();
+  await page.getByRole("button", { name: `Invite ${workspaceName}` }).click();
   const code = await page.getByTestId("invite-code").textContent();
   expect(code).toMatch(CODE_PATTERN);
   return code!;
@@ -127,7 +116,10 @@ async function dragCardToColumn(
   const targetBox = await target.boundingBox();
   expect(cardBox).not.toBeNull();
   expect(targetBox).not.toBeNull();
-  await page.mouse.move(cardBox!.x + cardBox!.width / 2, cardBox!.y + cardBox!.height / 2);
+  await page.mouse.move(
+    cardBox!.x + cardBox!.width / 2,
+    cardBox!.y + cardBox!.height / 2,
+  );
   await page.mouse.down();
   await page.mouse.move(
     targetBox!.x + targetBox!.width / 2,
@@ -200,9 +192,7 @@ test("card can be dragged between columns and the move persists after a reload",
   await context.close();
 });
 
-test("a failed card move rolls back and shows a toast", async ({
-  browser,
-}) => {
+test("a failed card move rolls back and shows a toast", async ({ browser }) => {
   const context = await browser.newContext();
   const page = await context.newPage();
 
@@ -239,7 +229,9 @@ test("a failed card move rolls back and shows a toast", async ({
   await dragCardToColumn(page, "Sticky Card", "Done");
 
   // Card rolled back to its original column.
-  await expect(await columnCardTitles(page, "To Do")).toHaveText(["Sticky Card"]);
+  await expect(await columnCardTitles(page, "To Do")).toHaveText([
+    "Sticky Card",
+  ]);
   await expect(await columnCardTitles(page, "Done")).toHaveText([]);
 
   // Error toast surfaced. (Scoped by text: Next.js also injects a route
@@ -372,9 +364,9 @@ test("card detail modal opens on a single click and closes via Escape, backdrop,
   // A single click opens the detail modal.
   await page.getByText("Modal Card", { exact: true }).click();
   await expect(dialog).toBeVisible();
-  await expect(
-    dialog.getByLabel("Card title").first(),
-  ).toHaveValue("Modal Card");
+  await expect(dialog.getByLabel("Card title").first()).toHaveValue(
+    "Modal Card",
+  );
   await expect(
     dialog.getByRole("button", { name: "Add a description…" }),
   ).toBeVisible();
@@ -450,9 +442,7 @@ test("card detail fields save independently and persist after a reload", async (
   const dueDateInput = dialog.getByLabel("Due date");
   await dueDateInput.fill("2026-12-15");
   await dialog.getByLabel("Card title").first().click();
-  await expect(
-    dialog.getByRole("button", { name: "Dec 15" }),
-  ).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Dec 15" })).toBeVisible();
 
   // Label: add via the "+ Label" input; Enter adds and saves.
   await dialog.getByRole("button", { name: "+ Label" }).click();
@@ -489,9 +479,7 @@ test("card detail fields save independently and persist after a reload", async (
   await expect(
     dialog.getByRole("button", { name: "Build the thing" }),
   ).toBeVisible();
-  await expect(
-    dialog.getByRole("button", { name: "Dec 15" }),
-  ).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Dec 15" })).toBeVisible();
   await expect(dialog.getByText("frontend", { exact: true })).toBeVisible();
   await expect(dialog.getByText(email, { exact: true })).toBeVisible();
 

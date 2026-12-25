@@ -31,9 +31,7 @@ test("invite flow: owner generates a code and a second user joins the workspace"
   await expect(pageA.getByText(workspaceName)).toBeVisible();
 
   // Owner generates an invite code and copies it from the UI.
-  await pageA
-    .getByRole("button", { name: `Invite ${workspaceName}` })
-    .click();
+  await pageA.getByRole("button", { name: `Invite ${workspaceName}` }).click();
   const inviteCode = await pageA.getByTestId("invite-code").textContent();
   expect(inviteCode).toMatch(CODE_PATTERN);
 
@@ -113,7 +111,10 @@ test("a failed invite request shows an error and can be retried", async ({
   await page.route(
     "**/api/invites",
     (route) =>
-      route.fulfill({ status: 500, json: { error: "Invite service is down." } }),
+      route.fulfill({
+        status: 500,
+        json: { error: "Invite service is down." },
+      }),
     { times: 1 },
   );
 

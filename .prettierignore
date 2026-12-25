@@ -1,0 +1,8 @@
+.next/
+.superpowers/
+coverage/
+playwright-report/
+test-results/
+supabase/.temp/
+package-lock.json
+next-env.d.ts

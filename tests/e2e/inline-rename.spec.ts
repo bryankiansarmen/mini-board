@@ -40,11 +40,7 @@ for (const kind of ["card", "column"]) {
     await theirs.press("Enter");
     await expect(shown(member)).toBeVisible();
     // Events arrive in order, so once this shows, the rename has arrived too.
-    await addCard(
-      member,
-      kind === "card" ? "To Do" : "Teammate's",
-      "Marker",
-    );
+    await addCard(member, kind === "card" ? "To Do" : "Teammate's", "Marker");
     await expect(owner.getByText("Marker", { exact: true })).toBeVisible({
       timeout: 15_000,
     });

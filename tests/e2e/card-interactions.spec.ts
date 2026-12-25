@@ -327,7 +327,9 @@ test("a rename that cannot be saved keeps the text", async ({ page }) => {
   await input.press("Enter");
 
   await expect(
-    column(page, "To Do").getByRole("alert").filter({ hasText: "Couldn't save" }),
+    column(page, "To Do")
+      .getByRole("alert")
+      .filter({ hasText: "Couldn't save" }),
   ).toBeVisible();
   await expect(input).toHaveValue("Final");
 });
@@ -430,19 +432,13 @@ test("a card shows its checklist progress and comment count", async ({
   const dialog = cardDialog(page);
 
   for (const item of ["First", "Second"]) {
-    await dialog
-      .getByLabel("Checklist item", { exact: true })
-      .fill(item);
-    await dialog
-      .getByLabel("Checklist item", { exact: true })
-      .press("Enter");
+    await dialog.getByLabel("Checklist item", { exact: true }).fill(item);
+    await dialog.getByLabel("Checklist item", { exact: true }).press("Enter");
     await expect(dialog.getByText(item, { exact: true })).toBeVisible();
   }
   await dialog.getByRole("checkbox").first().click();
   await expect(dialog.getByRole("checkbox").first()).toBeChecked();
-  await dialog
-    .getByLabel("Add comment", { exact: true })
-    .fill("Looks good");
+  await dialog.getByLabel("Add comment", { exact: true }).fill("Looks good");
   await dialog
     .getByLabel("Add comment", { exact: true })
     .press("Control+Enter");

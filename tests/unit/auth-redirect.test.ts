@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { authErrorMessage, firstParam, safeNextPath } from "@/lib/auth/redirect";
+import {
+  authErrorMessage,
+  firstParam,
+  safeNextPath,
+} from "@/lib/auth/redirect";
 
 describe("safeNextPath", () => {
   it.each([
