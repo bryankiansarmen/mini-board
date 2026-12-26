@@ -10,6 +10,7 @@ import {
   createBoard,
   failServerActions,
   holdLiveEvents,
+  holdNextAction,
   nextSave,
   setupSharedBoard,
   signUp,
@@ -21,31 +22,6 @@ async function openCard(page: Page, title: string) {
   // The dialog focuses Close just after it opens. Typing sooner loses focus and saves.
   await expect(dialog.getByRole("button", { name: "Close" })).toBeFocused();
   return dialog;
-}
-
-// Holds the next Server Action until released. "send" delays the request,
-// "respond" lets the server apply it and delays the answer, and "fail" drops it.
-async function holdNextAction(page: Page, mode: "send" | "respond" | "fail") {
-  let release = () => {};
-  const gate = new Promise<void>((resolve) => (release = resolve));
-  let taken = false;
-  let markApplied = () => {};
-  const applied = new Promise<void>((resolve) => (markApplied = resolve));
-  await page.route(/\/boards\/.+/, async (route) => {
-    const request = route.request();
-    if (taken || !request.headers()["next-action"]) {
-      await route.fallback();
-      return;
-    }
-    taken = true;
-    const response = mode === "respond" ? await route.fetch() : null;
-    markApplied();
-    await gate;
-    if (response) await route.fulfill({ response });
-    else if (mode === "send") await route.fallback();
-    else await route.abort();
-  });
-  return { release, applied };
 }
 
 async function addLabel(dialog: Locator, label: string) {

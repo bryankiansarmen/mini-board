@@ -2,6 +2,7 @@ import { expect, test, type Page } from "@playwright/test";
 import {
   createBoard,
   failServerActions,
+  holdNextAction,
   signUp,
   waitForRealtime,
 } from "./helpers";
@@ -66,10 +67,10 @@ test("a dropped delete keeps the board, and later deletes are announced", async 
   await expect(notice).toBeVisible();
 });
 
-// Coming back from another board, the store leaves out a column that is still
-// being deleted. React holds back navigation until the delete settles, so that
-// can't happen. Without it, the column would stay hidden after a failure.
-test("a dropped delete keeps the column for a user who visits another board", async ({
+// If the user could return from another board during a delete, the store would
+// leave the column out, and it would stay hidden after a failure. React prevents
+// this by holding back navigation until the delete settles.
+test("a dropped delete keeps the column for a user who tries to visit another board", async ({
   page,
 }) => {
   await signUpNew(page);
@@ -90,44 +91,34 @@ test("a dropped delete keeps the column for a user who visits another board", as
   await page.getByRole("link", { name: boardTitle }).click();
   await waitForRealtime(page);
 
-  let dropDelete!: () => void;
-  const dropped = new Promise<void>((resolve) => (dropDelete = resolve));
-  await page.route(/\/boards/, async (route) => {
-    if (!route.request().headers()["next-action"]) return route.fallback();
-    await dropped;
-    await route.abort();
-  });
-
+  const action = await holdNextAction(page, "fail");
   await chooseFromMenu(page, "Ideas", "Delete column");
-  const requested = page.waitForRequest(
-    (request) => request.headers()["next-action"] !== undefined,
-  );
   await page
     .getByRole("button", { name: "Delete column", exact: true })
     .click();
-  await requested;
-  // Past the list of boards, straight to the other board. Nothing should change
-  // on screen, so give each navigation time to show.
-  await page.evaluate(() => history.go(-2));
-  await expect(page).toHaveURL(otherUrl);
-  await page.waitForTimeout(1_000);
-  await page.evaluate(() => history.go(2));
-  await expect(page).toHaveURL(boardUrl);
-  await page.waitForTimeout(1_000);
-  // Joining refetches the board, which would show the column again by itself.
-  await waitForRealtime(page);
+  await action.applied;
 
-  const failed = page.waitForEvent("requestfailed", (request) =>
-    Boolean(request.headers()["next-action"]),
+  // Past the list of boards, straight to the other board and back. Nothing should
+  // change on screen, so give each navigation time to show.
+  const headings = page.getByRole("heading", { level: 3 });
+  const deleting = page.getByRole("button", { name: "Deleting…" });
+  for (const [steps, url] of [
+    [-2, otherUrl],
+    [2, boardUrl],
+  ] as const) {
+    await page.evaluate((delta) => history.go(delta), steps);
+    await expect(page).toHaveURL(url);
+    await page.waitForTimeout(1_000);
+    await expect(deleting).toBeVisible();
+    await expect(headings).toHaveText(["Keep", "Ideas"]);
+  }
+
+  action.release();
+
+  await expect(page.getByRole("dialog").getByRole("alert")).toHaveText(
+    SAVE_FAILED,
   );
-  dropDelete();
-  await failed;
-
-  await page.waitForTimeout(500);
-  await expect(page.getByRole("heading", { level: 3 })).toHaveText([
-    "Keep",
-    "Ideas",
-  ]);
+  await expect(headings).toHaveText(["Keep", "Ideas"]);
 });
 
 test("a dropped new column keeps the board and the title", async ({ page }) => {
