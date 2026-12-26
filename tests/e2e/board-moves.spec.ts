@@ -126,7 +126,11 @@ async function pressBeforeDropTargets(page: Page, title: string) {
       const handle = [
         ...document.querySelectorAll("[data-card-id] p, h3"),
       ].find((element) => element.textContent === title);
-      if (args[0] === "touchmove" && handle) {
+      // React marks the elements it has taken over. A press before that would
+      // reach plain HTML, and prove nothing.
+      const interactive =
+        handle && Object.keys(handle).some((key) => key.startsWith("__react"));
+      if (args[0] === "touchmove" && interactive) {
         window.addEventListener = listen;
         const { x, y } = handle.getBoundingClientRect();
         handle.dispatchEvent(

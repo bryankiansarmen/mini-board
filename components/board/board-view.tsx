@@ -47,7 +47,7 @@ import {
   type CardFilter as Filter,
 } from "@/lib/cards/filter";
 import { computeCardMove, neighborMove } from "@/lib/cards/position";
-import { LIST_PREFIX, boardCollision } from "@/lib/board/dropTarget";
+import { boardCollision, listTargetId } from "@/lib/board/dropTarget";
 import { useBoardMoves } from "@/lib/board/useBoardMoves";
 import { useBoardRealtime } from "@/lib/realtime/useBoardRealtime";
 import { useBoardPresence } from "@/lib/realtime/useBoardPresence";
@@ -256,7 +256,7 @@ export function BoardView({
   // From the columns on screen, because a card can arrive before its column.
   const dropTargetIds = columnIds.flatMap((id) => [
     id,
-    `${LIST_PREFIX}${id}`,
+    listTargetId(id),
     ...(visibleByColumn[id] ?? []).map((card) => card.id),
   ]);
 
