@@ -11,7 +11,7 @@ let database: string | undefined;
 
 // Call it in beforeAll, so that a run pointed at the wrong stack stops before
 // it has done anything.
-export function connectDatabase() {
+export function connectDatabase(): string {
   database = miniBoardDatabase(process.env.NEXT_PUBLIC_SUPABASE_URL, (port) =>
     execFileSync("docker", [
       "ps",
@@ -25,6 +25,7 @@ export function connectDatabase() {
       .map((name) => name.trim())
       .filter(Boolean),
   );
+  return database;
 }
 
 export function sql(statement: string) {
