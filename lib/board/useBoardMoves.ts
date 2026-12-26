@@ -2,10 +2,11 @@
 
 import { useState } from "react";
 import { createRespacingGate } from "@/lib/board/respacingGate";
+import { createSaveQueue } from "@/lib/board/saveQueue";
 import { moveCard, respaceCards } from "@/lib/cards/actions";
 import type { CardMove } from "@/lib/cards/position";
 import { reorderColumn, respaceColumns } from "@/lib/columns/actions";
-import type { ListMove } from "@/lib/shared/listMove";
+import { neighborsOf, type ListMove } from "@/lib/shared/listMove";
 import { detectPositionDrift } from "@/lib/shared/normalize";
 import { cardPlaces, columnPositions, useBoardStore } from "@/lib/store/board";
 import type { CardRow, ColumnRow } from "@/types";
@@ -67,6 +68,17 @@ export function useBoardMoves({
 }) {
   const [cardRespacing] = useState(createRespacingGate);
   const [columnRespacing] = useState(createRespacingGate);
+  const [saves] = useState(createSaveQueue);
+
+  // Sent after the moves that are waiting, whose places are on the old scale.
+  function runRespacing(
+    gate: ReturnType<typeof createRespacingGate>,
+    action: () => Promise<void>,
+  ) {
+    return gate.run(async () => {
+      await saves.add(action);
+    });
+  }
 
   async function moveCardTo(pickMove: (cards: CardRow[]) => CardMove | null) {
     const respaced = cardRespacing.wait();
@@ -75,7 +87,7 @@ export function useBoardMoves({
     const { cards, moveCardOptimistic } = useBoardStore.getState();
     const move = pickMove(cards);
     if (!move) return;
-    const { columnId, afterId, beforeId, shown } = move;
+    const { columnId, shown } = move;
     const held = new Map(cards.map((card) => [card.id, card]));
     for (const { id, position } of shown) {
       const card = held.get(id)!;
@@ -88,8 +100,12 @@ export function useBoardMoves({
     }
     onCardsChange(useBoardStore.getState().cards);
 
-    const saved = await save(() =>
-      moveCard(move.id, { columnId, afterId, beforeId }),
+    const saved = await saves.add(
+      (failed) =>
+        save(() =>
+          moveCard(move.id, { columnId, ...neighborsOf(move, failed) }),
+        ),
+      move.id,
     );
     const written = saved?.cards ?? [];
     // Before settling, which stops guarding the places: from then on only its
@@ -119,7 +135,7 @@ export function useBoardMoves({
       .cards.filter((c) => c.column_id === columnId)
       .map((c) => c.position);
     if (detectPositionDrift(positions)) {
-      await cardRespacing.run(() =>
+      await runRespacing(cardRespacing, () =>
         respace(
           () => respaceCards(columnId),
           ({ cards: written }) => {
@@ -141,7 +157,7 @@ export function useBoardMoves({
     const { columns, moveColumnOptimistic } = useBoardStore.getState();
     const move = pickMove(columns);
     if (!move) return;
-    const { afterId, beforeId, shown } = move;
+    const { shown } = move;
     const held = new Map(columns.map((column) => [column.id, column]));
     for (const { id, position } of shown) {
       columnPositions.start(id, held.get(id)!.position, position);
@@ -149,8 +165,9 @@ export function useBoardMoves({
     }
     onColumnsChange(useBoardStore.getState().columns);
 
-    const saved = await save(() =>
-      reorderColumn(move.id, { afterId, beforeId }),
+    const saved = await saves.add(
+      (failed) => save(() => reorderColumn(move.id, neighborsOf(move, failed))),
+      move.id,
     );
     const written = saved?.columns ?? [];
     // Before settling, for the same reason as a card.
@@ -172,7 +189,7 @@ export function useBoardMoves({
 
     const positions = useBoardStore.getState().columns.map((c) => c.position);
     if (detectPositionDrift(positions)) {
-      await columnRespacing.run(() =>
+      await runRespacing(columnRespacing, () =>
         respace(
           () => respaceColumns(boardId),
           ({ columns: written }) => {

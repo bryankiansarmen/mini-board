@@ -3,20 +3,34 @@ import {
   type Positioned,
 } from "@/lib/columns/position";
 
-// A move of one item in a list. It is saved by the items it goes between, where
-// null stands for an end of the list, because positions can change before the
-// save arrives. The database then works out the position.
+// A move of one item in a list.
 export type ListMove = {
   id: string;
-  afterId: string | null;
-  beforeId: string | null;
+  // The ids of the whole list, with the item in its new place.
+  order: string[];
   // The positions to show until the move is saved: the moved item's, or the
   // whole list's when there is no room left between the two.
   shown: Positioned[];
 };
 
-// The place part of a move, as the server takes it.
-export type Neighbours = Pick<ListMove, "afterId" | "beforeId">;
+// The items a move goes between, where null stands for an end of the list. A move
+// is saved by these because positions can change before the save arrives. The
+// database then works out the position.
+export type Neighbors = { afterId: string | null; beforeId: string | null };
+
+// The nearest items on either side of the moved one, passing over any that did
+// not stay in the place the move was made from.
+export function neighborsOf(
+  { id, order }: ListMove,
+  passOver: ReadonlySet<string>,
+): Neighbors {
+  const index = order.indexOf(id);
+  const stayed = (other: string) => !passOver.has(other);
+  return {
+    afterId: order.slice(0, index).findLast(stayed) ?? null,
+    beforeId: order.slice(index + 1).find(stayed) ?? null,
+  };
+}
 
 // Puts an item at an index among the others, which are in order. This follows
 // the database functions move_card and move_column, so that what is shown and
@@ -35,16 +49,14 @@ export function moveToIndex(
   const fits =
     position > (after?.position ?? -Infinity) &&
     position < (before?.position ?? Infinity);
-  const ids = others.map((other) => other.id);
+  const order = others.map((other) => other.id);
+  order.splice(index, 0, id);
   return {
     id,
-    afterId: after?.id ?? null,
-    beforeId: before?.id ?? null,
+    order,
     shown: fits
       ? [{ id, position }]
-      : [...ids.slice(0, index), id, ...ids.slice(index)].map(
-          (id, position) => ({ id, position }),
-        ),
+      : order.map((id, position) => ({ id, position })),
   };
 }
 

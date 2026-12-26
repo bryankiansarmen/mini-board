@@ -23,9 +23,9 @@ const card = (id: string, columnId: string, position: number): CardRow => ({
 const move = (
   id: string,
   columnId: string,
-  [afterId, beforeId]: [string | null, string | null],
+  order: string[],
   position: number,
-) => ({ id, columnId, afterId, beforeId, shown: [{ id, position }] });
+) => ({ id, columnId, order, shown: [{ id, position }] });
 
 describe("computeCardMove", () => {
   it("returns null when the card is unknown", () => {
@@ -45,7 +45,7 @@ describe("computeCardMove", () => {
       card("c", "col-2", 0),
     ];
     const result = computeCardMove(cards, "a", "col-2", null);
-    expect(result).toEqual(move("a", "col-2", ["c", null], 1));
+    expect(result).toEqual(move("a", "col-2", ["c", "a"], 1));
   });
 
   it("moves a card into a different column before an existing card", () => {
@@ -55,7 +55,7 @@ describe("computeCardMove", () => {
       card("c", "col-2", 1),
     ];
     const result = computeCardMove(cards, "a", "col-2", "c");
-    expect(result).toEqual(move("a", "col-2", ["b", "c"], 0.5));
+    expect(result).toEqual(move("a", "col-2", ["b", "a", "c"], 0.5));
   });
 
   it("reorders within the same column", () => {
@@ -66,16 +66,16 @@ describe("computeCardMove", () => {
     ];
     // Drag c to the front (over a).
     const result = computeCardMove(cards, "c", "col-1", "a");
-    expect(result).toEqual(move("c", "col-1", [null, "a"], -1));
+    expect(result).toEqual(move("c", "col-1", ["c", "a", "b"], -1));
   });
 
   it("drops after the target when dragging down a column", () => {
     const cards = [card("a", "c1", 0), card("b", "c1", 1), card("c", "c1", 2)];
     expect(computeCardMove(cards, "b", "c1", "c")).toEqual(
-      move("b", "c1", ["c", null], 3),
+      move("b", "c1", ["a", "c", "b"], 3),
     );
     expect(computeCardMove(cards, "a", "c1", "b")).toEqual(
-      move("a", "c1", ["b", "c"], 1.5),
+      move("a", "c1", ["b", "a", "c"], 1.5),
     );
   });
 
@@ -88,7 +88,7 @@ describe("computeCardMove", () => {
       card("x", "col-1", 0),
     ];
     expect(computeCardMove(cards, "x", "col-2", "c")).toEqual(
-      move("x", "col-2", ["b", "c"], 1.5),
+      move("x", "col-2", ["a", "b", "x", "c"], 1.5),
     );
   });
 });
@@ -98,7 +98,7 @@ describe("moveToColumn", () => {
 
   it("goes after the last card of the column", () => {
     expect(moveToColumn(cards, "a", "c2")).toEqual(
-      move("a", "c2", ["c", null], 6),
+      move("a", "c2", ["b", "c", "a"], 6),
     );
   });
 
@@ -120,10 +120,10 @@ describe("neighborMove", () => {
 
   it("moves one place up or down within the column", () => {
     expect(neighborMove(cards, "c", "up")).toEqual(
-      move("c", "c1", ["a", "b"], 0.5),
+      move("c", "c1", ["a", "c", "b"], 0.5),
     );
     expect(neighborMove(cards, "b", "down")).toEqual(
-      move("b", "c1", ["c", null], 3),
+      move("b", "c1", ["a", "c", "b"], 3),
     );
   });
 

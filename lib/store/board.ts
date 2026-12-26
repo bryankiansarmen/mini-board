@@ -11,8 +11,8 @@ import {
 
 // Board card + column state, framework-agnostic with no React imports (a lint
 // rule enforces this). Holds the flat lists for the current board so
-// drag-and-drop can apply optimistic updates immediately and revert the one
-// item whose DB write failed, and so Realtime events can be reconciled in
+// drag-and-drop can apply optimistic updates immediately and revert the
+// items whose DB write failed, and so Realtime events can be reconciled in
 // place. Server data is the source of truth, except for the place of an item
 // whose move is still being saved. The board view hydrates this store during
 // render whenever its props change.

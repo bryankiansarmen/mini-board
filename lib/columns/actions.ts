@@ -4,7 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getActionContext } from "@/lib/auth/action-context";
 import { NAME_MAX, parseTitle } from "@/lib/shared/title";
 import { logActivity } from "@/lib/activity/log";
-import type { Neighbours } from "@/lib/shared/listMove";
+import type { Neighbors } from "@/lib/shared/listMove";
 import type { ColumnRow } from "@/types";
 
 export type ColumnFormState = {
@@ -150,7 +150,7 @@ export async function deleteColumn(
 // Moves a column between two others on its board, by the same rules as a card.
 export async function reorderColumn(
   columnId: string,
-  { afterId, beforeId }: Neighbours,
+  { afterId, beforeId }: Neighbors,
 ): Promise<{ error?: string; columns?: ColumnRow[] }> {
   const context = await getActionContext("reorder a column");
   if (!context.ok) {

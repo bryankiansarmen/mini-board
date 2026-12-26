@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { moveByStep, moveToIndex, type ListMove } from "@/lib/shared/listMove";
+import {
+  moveByStep,
+  moveToIndex,
+  neighborsOf,
+  type ListMove,
+} from "@/lib/shared/listMove";
 import type { Positioned } from "@/lib/columns/position";
 
 const list = (positions: Record<string, number>): Positioned[] =>
@@ -18,23 +23,20 @@ function orderAfter(items: Positioned[], move: ListMove | null) {
 describe("moveToIndex", () => {
   const others = list({ a: 0, b: 1 });
 
-  it("names the items it goes between, and null for an end of the list", () => {
+  it("puts the item at the index, with a position to match", () => {
     expect(moveToIndex(others, "x", 0)).toEqual({
       id: "x",
-      afterId: null,
-      beforeId: "a",
+      order: ["x", "a", "b"],
       shown: [{ id: "x", position: -1 }],
     });
     expect(moveToIndex(others, "x", 1)).toEqual({
       id: "x",
-      afterId: "a",
-      beforeId: "b",
+      order: ["a", "x", "b"],
       shown: [{ id: "x", position: 0.5 }],
     });
     expect(moveToIndex(others, "x", 2)).toEqual({
       id: "x",
-      afterId: "b",
-      beforeId: null,
+      order: ["a", "b", "x"],
       shown: [{ id: "x", position: 2 }],
     });
   });
@@ -42,8 +44,7 @@ describe("moveToIndex", () => {
   it("starts an empty list at 0", () => {
     expect(moveToIndex([], "x", 0)).toEqual({
       id: "x",
-      afterId: null,
-      beforeId: null,
+      order: ["x"],
       shown: [{ id: "x", position: 0 }],
     });
   });
@@ -64,6 +65,28 @@ describe("moveToIndex", () => {
     const far = list({ a: -1e300, b: 1e300 });
     expect(moveToIndex(far, "x", 0).shown).toHaveLength(3);
     expect(moveToIndex(far, "x", 2).shown).toHaveLength(3);
+  });
+});
+
+describe("neighborsOf", () => {
+  const others = list({ a: 0, b: 1, c: 2, d: 3 });
+  const between = (index: number, ...passOver: string[]) => {
+    const move = moveToIndex(others, "x", index);
+    const { afterId, beforeId } = neighborsOf(move, new Set(passOver));
+    return [afterId, beforeId];
+  };
+
+  it("names the items on either side, and null for an end of the list", () => {
+    expect(between(0)).toEqual([null, "a"]);
+    expect(between(2)).toEqual(["b", "c"]);
+    expect(between(4)).toEqual(["d", null]);
+  });
+
+  it("passes over items that did not stay, to the next one that did", () => {
+    expect(between(2, "b")).toEqual(["a", "c"]);
+    expect(between(2, "b", "c")).toEqual(["a", "d"]);
+    expect(between(1, "a")).toEqual([null, "b"]);
+    expect(between(4, "d")).toEqual(["c", null]);
   });
 });
 

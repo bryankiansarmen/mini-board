@@ -8,7 +8,7 @@ import {
   type CardDetailUpdates,
 } from "@/lib/cards/service";
 import { logActivity } from "@/lib/activity/log";
-import type { Neighbours } from "@/lib/shared/listMove";
+import type { Neighbors } from "@/lib/shared/listMove";
 import type { CardRow } from "@/types";
 
 export type CardFormState = {
@@ -166,7 +166,7 @@ export async function updateCardDetails(
 // wrote, which is the whole column when there was no room between the two.
 export async function moveCard(
   cardId: string,
-  { columnId, afterId, beforeId }: Neighbours & { columnId: string },
+  { columnId, afterId, beforeId }: Neighbors & { columnId: string },
 ): Promise<{ error?: string; cards?: CardRow[] }> {
   const context = await getActionContext("move a card");
   if (!context.ok) {

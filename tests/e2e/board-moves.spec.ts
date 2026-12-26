@@ -289,6 +289,38 @@ test("one failed move does not undo another", async ({ page }) => {
   await expect(cardTitles(page, "Done")).toHaveText(["B"]);
 });
 
+// "Two" goes next to "Four", whose own move then fails and takes it back.
+for (const kind of ["card", "column"] as const) {
+  test(`a ${kind} stays in place when the one it was put after goes back`, async ({
+    page,
+  }) => {
+    const titles = ["One", "Two", "Three", "Four"];
+    const isCard = kind === "card";
+    await setUpBoard(
+      page,
+      isCard ? ["To Do"] : titles,
+      isCard ? { "To Do": titles } : undefined,
+    );
+    const shown = isCard
+      ? cardTitles(page, "To Do")
+      : page.getByRole("heading", { level: 3 });
+    const hold = await holdServerActions(page);
+
+    await chooseFromMenu(page, "Four", isCard ? "Move up" : "Move left");
+    await chooseFromMenu(page, "Two", isCard ? "Move down" : "Move right");
+    await expect(shown).toHaveText(["One", "Four", "Two", "Three"]);
+
+    await hold.dropNext();
+    await expect(shown).toHaveText(titles);
+    const saved = nextSave(page);
+    await hold.releaseNext();
+    await saved;
+    await expect(shown).toHaveText(titles);
+    await page.reload();
+    await expect(shown).toHaveText(titles);
+  });
+}
+
 test("a card moved twice returns to its saved column when both saves fail", async ({
   page,
 }) => {
