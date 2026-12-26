@@ -447,8 +447,6 @@ test.describe("moves made during a re-spacing", () => {
     await expect(cardTitles(page, "To Do")).toHaveText(order);
   });
 
-  // Marked as an expected failure (issue #20) only just before the last check,
-  // so that a problem in the steps before it still fails the test.
   test("stale data does not shuffle the cards", async ({ page }) => {
     await setUpDriftedCards(page);
     // Only sockets opened from here on are held, so the page has to reload again.
@@ -469,7 +467,6 @@ test.describe("moves made during a re-spacing", () => {
       clearInterval(sending);
     }
 
-    test.fail();
     expect(await orders()).toEqual(["To Do One Two Four Three"]);
   });
 

@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
-import { columnPositions, useBoardStore } from "@/lib/store/board";
+import { cardPlaces, columnPositions, useBoardStore } from "@/lib/store/board";
 import type { CardRow, ColumnRow } from "@/types";
 
 const card = (id: string, columnId: string, position: number): CardRow => ({
@@ -164,17 +164,13 @@ describe("useBoardStore", () => {
     expect(store().columns[0].position).toBe(7);
   });
 
-  it("re-spaces the cards of one column only", () => {
+  it("re-spaces cards", () => {
     store().hydrateCards([
       card("a", "c1", 5),
       card("b", "c1", 5.00001),
       card("c", "c2", 7),
     ]);
-    store().respaceCards("c1", [
-      { id: "b", position: 0 },
-      { id: "a", position: 1 },
-      { id: "c", position: 2 },
-    ]);
+    store().applySavedCards([card("b", "c1", 0), card("a", "c1", 1)]);
     expect(store().cards.map((c) => [c.id, c.position])).toEqual([
       ["b", 0],
       ["a", 1],
@@ -214,7 +210,7 @@ describe("useBoardStore", () => {
 
     it.each(["INSERT", "UPDATE"] as const)("is ignored: %s", (eventType) => {
       store().hydrateCards([at("c1", 1)]);
-      store().applySavedCard(at("c2", 2));
+      store().applySavedCards([at("c2", 2)]);
       store().reconcileCard(cardPayload(eventType, at("c1", 1)));
       expect(columnOfA()).toBe("c2");
     });
@@ -229,8 +225,50 @@ describe("useBoardStore", () => {
     it("is ignored when a save answers after a teammate's later move", () => {
       store().hydrateCards([at("c1", 1)]);
       store().reconcileCard(cardPayload("UPDATE", at("c3", 3)));
-      store().applySavedCard(at("c2", 2));
+      store().applySavedCards([at("c2", 2)]);
       expect(columnOfA()).toBe("c3");
+    });
+
+    it("is ignored when it is from before a re-spacing", () => {
+      store().hydrateCards([
+        { ...at("c1", 1), position: 5 },
+        card("b", "c1", 5.00001),
+      ]);
+      store().applySavedCards([at("c1", 3), card("b", "c1", 1)]);
+      store().reconcileCard(
+        cardPayload("UPDATE", { ...at("c1", 2), position: 9 }),
+      );
+      expect(store().cards.map((c) => [c.id, c.position])).toEqual([
+        ["a", 0],
+        ["b", 1],
+      ]);
+    });
+
+    it("is ignored when a re-spacing answers after a teammate's move", () => {
+      store().hydrateCards([at("c1", 1)]);
+      store().reconcileCard(
+        cardPayload("UPDATE", { ...at("c2", 3), position: 7 }),
+      );
+      store().applySavedCards([at("c1", 2)]);
+      expect(store().cards[0]).toMatchObject({ column_id: "c2", position: 7 });
+    });
+  });
+
+  it("keeps a card in the column it is being moved to during a re-spacing", () => {
+    const held = card("a", "c1", 5);
+    const from = { columnId: "c1", position: 5 };
+    const to = { columnId: "c2", position: 7 };
+    store().hydrateCards([held]);
+    cardPlaces.start("a", from, to);
+    store().moveCardOptimistic("a", to.columnId, to.position);
+
+    store().applySavedCards([{ ...held, position: 0 }]);
+    expect(store().cards[0]).toMatchObject({ column_id: "c2", position: 7 });
+
+    // If the move then fails, the card goes back to where the re-spacing put it.
+    expect(cardPlaces.settle("a", to, false)).toEqual({
+      attempted: to,
+      previous: { columnId: "c1", position: 0 },
     });
   });
 
@@ -399,7 +437,7 @@ describe("useBoardStore", () => {
 
   it("does not bring back a card deleted while it was being saved", () => {
     store().hydrateCards([card("b", "c1", 0)]);
-    store().applySavedCard(card("a", "c2", 0));
+    store().applySavedCards([card("a", "c2", 0)]);
     expect(store().cards.map((c) => c.id)).toEqual(["b"]);
   });
 
@@ -425,7 +463,7 @@ describe("useBoardStore", () => {
         () => store().reconcileCard(cardPayload("UPDATE", doomed)),
       ],
       ["a page refresh", () => store().hydrateCards([kept, doomed])],
-      ["a save response", () => store().applySavedCard(doomed)],
+      ["a save response", () => store().applySavedCards([doomed])],
     ];
 
     describe.each(sources)("is not brought back by %s", (_source, receive) => {
