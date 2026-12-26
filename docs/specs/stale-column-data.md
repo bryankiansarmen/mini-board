@@ -91,9 +91,9 @@ To roll back, revert the app pull request. The database column can stay.
 | 4   | Ignore stale column data, including after a re-spacing           | 3          |
 | 5   | Keep deleted columns deleted                                     | 1          |
 
-## Possible card gaps, for later
+## Card gaps, for later
 
-Neither has been reproduced:
+Browser tests reproduce both, marked with `test.fail()`. Whether to fix them is not decided:
 
-- A deleted card may come back because of stale data.
-- Re-spacing cards applies new positions without their new `updated_at`, so stale data may briefly shuffle them.
+- A deleted card comes back because of stale data, and stays until its delete event or the next board refresh arrives.
+- Re-spacing cards applies new positions without their new `updated_at`, so stale data can shuffle them until the refreshed board arrives, for less than a tenth of a second when measured locally.

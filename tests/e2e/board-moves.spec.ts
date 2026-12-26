@@ -12,6 +12,7 @@ import {
   createBoard,
   dragCardTo,
   failServerActions,
+  holdLiveEvents,
   nextSave,
   signUp,
 } from "./helpers";
@@ -444,6 +445,32 @@ test.describe("moves made during a re-spacing", () => {
 
     await page.reload();
     await expect(cardTitles(page, "To Do")).toHaveText(order);
+  });
+
+  // Marked as an expected failure (issue #20) only just before the last check,
+  // so that a problem in the steps before it still fails the test.
+  test("stale data does not shuffle the cards", async ({ page }) => {
+    await setUpDriftedCards(page);
+    // Only sockets opened from here on are held, so the page has to reload again.
+    const events = await holdLiveEvents(page, "cards");
+    await reloadLive(page);
+    const hold = await holdServerActions(page);
+    await chooseFromMenu(page, "Four", "Move up");
+    await saveFirstMove(page, hold);
+    const releaseMove = await events.first("UPDATE");
+    const orders = await recordBoard(page);
+
+    // One event is enough, but it has to land in the short moment between the
+    // re-spacing and the refreshed board that follows, so it is sent repeatedly.
+    const sending = setInterval(releaseMove, 5);
+    try {
+      await letSaveLand(page, hold);
+    } finally {
+      clearInterval(sending);
+    }
+
+    test.fail();
+    expect(await orders()).toEqual(["To Do One Two Four Three"]);
   });
 
   test("a column moved to the front lands there", async ({ page }) => {
