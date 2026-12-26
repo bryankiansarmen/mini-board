@@ -173,12 +173,12 @@ export function BoardView({
 
   // Cards this user is deleting, so that only other people's deletes are
   // announced.
-  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(
+  const [ownCardDeletes, setOwnCardDeletes] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
 
   function markDeleting(cardIds: string[], deleting: boolean) {
-    setDeletingIds((current) => {
+    setOwnCardDeletes((current) => {
       const next = new Set(current);
       for (const id of cardIds) {
         if (deleting) next.add(id);
@@ -199,7 +199,7 @@ export function BoardView({
   // its column.
   if (detailCardId && !detailCard) {
     setDetailCardId(null);
-    if (!deletingIds.has(detailCardId)) {
+    if (!ownCardDeletes.has(detailCardId)) {
       showToast("This card was deleted.");
     }
   }
