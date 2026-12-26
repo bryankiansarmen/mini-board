@@ -322,30 +322,39 @@ for (const kind of ["card", "column"] as const) {
 }
 
 // Deleting a column deletes the cards that are still saved in it.
-test("a card moved out of a column survives the column's deletion", async ({
-  page,
-}) => {
-  await setUpBoard(page, ["To Do", "Doing", "Done"], {
-    "To Do": ["A"],
-    Doing: ["B"],
+for (const reopened of [false, true]) {
+  test(`a card moved out of a column survives the column's deletion${reopened ? " after the board is reopened" : ""}`, async ({
+    page,
+  }) => {
+    await setUpBoard(page, ["To Do", "Doing", "Done"], {
+      "To Do": ["A"],
+      Doing: ["B"],
+    });
+    const hold = await holdServerActions(page);
+
+    await chooseFromMenu(page, "A", "Move to Done");
+    await chooseFromMenu(page, "B", "Move to Done");
+    if (reopened) {
+      const doing = page.getByRole("heading", { level: 3, name: "Doing" });
+      await page.goBack();
+      await expect(doing).toBeHidden();
+      await page.goForward();
+      await expect(doing).toBeVisible();
+    }
+    await chooseFromMenu(page, "Doing", "Delete column");
+    const dialog = page.getByRole("dialog", { name: "Delete column?" });
+    await dialog.getByRole("button", { name: "Delete column" }).click();
+
+    for (let save = 0; save < 3; save++) await hold.releaseNext();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+      "To Do",
+      "Done",
+    ]);
+    await expect(cardTitles(page, "Done")).toHaveText(["A", "B"]);
   });
-  const hold = await holdServerActions(page);
-
-  await chooseFromMenu(page, "A", "Move to Done");
-  await chooseFromMenu(page, "B", "Move to Done");
-  await chooseFromMenu(page, "Doing", "Delete column");
-  const dialog = page.getByRole("dialog", { name: "Delete column?" });
-  await dialog.getByRole("button", { name: "Delete column" }).click();
-
-  for (let save = 0; save < 3; save++) await hold.releaseNext();
-  await expect(dialog).toBeHidden();
-  await page.reload();
-  await expect(page.getByRole("heading", { level: 3 })).toHaveText([
-    "To Do",
-    "Done",
-  ]);
-  await expect(cardTitles(page, "Done")).toHaveText(["A", "B"]);
-});
+}
 
 test("deleting a card whose move is waiting shows no error", async ({
   page,

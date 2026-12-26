@@ -11,6 +11,10 @@ import { detectPositionDrift } from "@/lib/shared/normalize";
 import { cardPlaces, columnPositions, useBoardStore } from "@/lib/store/board";
 import type { CardRow, ColumnRow } from "@/types";
 
+// Outside the hook because a save goes on after the board is left, and a delete
+// made on return must still wait for it.
+const saves = createSaveQueue();
+
 const CARD_MOVE_FAILED = "Couldn't move card. Your change was reverted.";
 const COLUMN_MOVE_FAILED = "Couldn't reorder column. Your change was reverted.";
 
@@ -68,7 +72,6 @@ export function useBoardMoves({
 }) {
   const [cardRespacing] = useState(createRespacingGate);
   const [columnRespacing] = useState(createRespacingGate);
-  const [saves] = useState(createSaveQueue);
 
   // Sent after the moves that are waiting, whose places are on the old scale.
   function runRespacing(
