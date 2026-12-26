@@ -3,12 +3,8 @@
 import { revalidatePath } from "next/cache";
 import { getActionContext } from "@/lib/auth/action-context";
 import { NAME_MAX, parseTitle } from "@/lib/shared/title";
-import {
-  detectPositionDrift,
-  renormalizePositions,
-  savedRows,
-} from "@/lib/shared/normalize";
 import { logActivity } from "@/lib/activity/log";
+import type { Neighbors } from "@/lib/shared/listMove";
 import type { ColumnRow } from "@/types";
 
 export type ColumnFormState = {
@@ -151,14 +147,11 @@ export async function deleteColumn(
   return {};
 }
 
+// Moves a column between two others on its board, by the same rules as a card.
 export async function reorderColumn(
   columnId: string,
-  newPosition: number,
-): Promise<{ error?: string; column?: ColumnRow }> {
-  if (!Number.isFinite(newPosition)) {
-    return { error: "Column position must be a number." };
-  }
-
+  { afterId, beforeId }: Neighbors,
+): Promise<{ error?: string; columns?: ColumnRow[] }> {
   const context = await getActionContext("reorder a column");
   if (!context.ok) {
     return { error: context.error };
@@ -175,73 +168,38 @@ export async function reorderColumn(
     return { error: "Column not found." };
   }
 
-  const { data: moved, error: updateError } = await supabase
-    .from("columns")
-    .update({ position: newPosition })
-    .eq("id", columnId)
-    .select("*")
-    .maybeSingle();
+  const { data: columns, error } = await supabase.rpc("move_column", {
+    moved_id: columnId,
+    after_id: afterId,
+    before_id: beforeId,
+  });
 
-  if (updateError) {
-    return { error: updateError.message ?? "Failed to reorder column." };
+  if (error) {
+    return { error: error.message ?? "Failed to reorder column." };
   }
 
   revalidatePath(`/boards/${column.board_id}`);
-  return moved ? { column: moved } : {};
+  return { columns };
 }
 
-// Re-normalizes a board's column positions to whole-integer spacing when
-// adjacent positions have drifted within DRIFT_THRESHOLD. Same semantics as
-// renormalizeCardPositions; no-op when the board is already within bounds.
-// Returns the columns as saved. One whose write failed is returned as it was.
-export async function renormalizeColumnPositions(
+// Re-spaces a board's columns, by the same rules as a column's cards.
+export async function respaceColumns(
   boardId: string,
 ): Promise<{ error?: string; columns?: ColumnRow[] }> {
-  const context = await getActionContext("re-normalize column positions");
+  const context = await getActionContext("re-space columns");
   if (!context.ok) {
     return { error: context.error };
   }
   const { supabase } = context;
 
-  const { data, error: readError } = await supabase
-    .from("columns")
-    .select("*")
-    .eq("board_id", boardId)
-    .order("position", { ascending: true })
-    .order("id");
+  const { data: columns, error } = await supabase.rpc("respace_columns", {
+    target_board_id: boardId,
+  });
 
-  if (readError) {
-    return { error: readError.message ?? "Failed to re-normalize columns." };
+  if (error) {
+    return { error: error.message ?? "Failed to re-space columns." };
   }
 
-  const current: ColumnRow[] = data;
-  if (!detectPositionDrift(current.map((column) => column.position))) {
-    return { columns: current };
-  }
-
-  const normalized = renormalizePositions(current);
-  const results = await Promise.all(
-    normalized.map(({ id, position }) =>
-      supabase
-        .from("columns")
-        .update({ position })
-        .eq("id", id)
-        .select("*")
-        .maybeSingle(),
-    ),
-  );
-
-  // A failure can leave some rows written, so revalidate either way.
   revalidatePath(`/boards/${boardId}`);
-
-  const failed = results.find((result) => result.error);
-  const columns = savedRows(current, results);
-  if (failed) {
-    return {
-      error: failed.error?.message ?? "Failed to re-normalize columns.",
-      columns,
-    };
-  }
-
   return { columns };
 }

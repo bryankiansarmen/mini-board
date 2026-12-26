@@ -31,7 +31,7 @@ A saved column rename, reorder or deletion never visibly reverts because of stal
 - The store compares each column it receives with the one it holds, and keeps the held one if the received one is older. This covers live events and page refreshes.
 - If either version has no `updated_at`, the received one is accepted, as today.
 - Reordering returns the saved column. The store applies it before it stops protecting the move, as it does for cards.
-- Automatic re-spacing returns the full saved columns, not only their positions. Columns whose write failed keep their old position.
+- Automatic re-spacing returns the full saved columns, not only their positions. Either every column is saved or none is.
 - Renaming needs no new response, because the refreshed board that comes with it carries the new version.
 - A saved column is never added back if it was deleted in the meantime.
 
@@ -94,4 +94,4 @@ To roll back, revert the app pull request. The database column can stay.
 ## Card gaps, fixed later
 
 - **Fixed:** a deleted card came back because of stale data, and stayed until its delete event or the next board refresh arrived. The board now remembers deleted cards as it does columns (see "Deleted columns"). It learns of cards deleted along with their column only from their own delete events.
-- **Fixed:** re-spacing cards applied new positions without their new `updated_at`, so stale data could shuffle them until the refreshed board arrived. Re-spacing now returns the full saved cards, as it does for columns (see "Ignoring stale data"). It also no longer changes the position of a card that was moved to another column while it ran.
+- **Fixed:** re-spacing cards applied new positions without their new `updated_at`, so stale data could shuffle them until the refreshed board arrived. Re-spacing now returns the full saved cards, as it does for columns (see "Ignoring stale data"). A database function now does each re-spacing in one step, so it also keeps the moves made while it runs.

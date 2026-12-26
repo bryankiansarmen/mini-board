@@ -10,11 +10,9 @@ import {
 } from "vitest";
 import { createClient } from "@supabase/supabase-js";
 import type { SupabaseClient } from "@supabase/supabase-js";
-import { moveCard, renormalizeCardPositions } from "@/lib/cards/actions";
-import {
-  renormalizeColumnPositions,
-  reorderColumn,
-} from "@/lib/columns/actions";
+import { logActivity } from "@/lib/activity/log";
+import { moveCard, respaceCards } from "@/lib/cards/actions";
+import { reorderColumn, respaceColumns } from "@/lib/columns/actions";
 
 import {
   alterTable,
@@ -67,7 +65,7 @@ function clientFor(token: string, fetch = globalThis.fetch) {
 function clientWritingAfter(person: Person, before: () => Promise<unknown>) {
   let done: Promise<unknown> | undefined;
   return clientFor(person.token, async (input, init) => {
-    if (init?.method === "PATCH") await (done ??= before());
+    if (String(input).includes("/rpc/")) await (done ??= before());
     return fetch(input, init);
   });
 }
@@ -143,6 +141,11 @@ beforeEach(async () => {
   });
 });
 
+type ActionResult = {
+  error?: string;
+  rows?: { title: string; position: number }[];
+};
+
 // Cards in a column and columns on a board follow the same rules.
 const kinds = [
   {
@@ -150,9 +153,20 @@ const kinds = [
     parent: "column_id",
     newList: () =>
       insert("columns", { board_id: boardId, title: "New", position: 1 }),
-    savePosition: (id: string, listId: string, position: number) =>
-      moveCard(id, listId, position),
-    respaceByRow: (listId: string) => renormalizeCardPositions(listId),
+    saveMove: async (
+      id: string,
+      listId: string,
+      afterId: string | null,
+      beforeId: string | null,
+    ): Promise<ActionResult> => {
+      const place = { columnId: listId, afterId, beforeId };
+      const { error, cards } = await moveCard(id, place);
+      return { error, rows: cards };
+    },
+    saveRespacing: async (listId: string): Promise<ActionResult> => {
+      const { error, cards } = await respaceCards(listId);
+      return { error, rows: cards };
+    },
     move: (
       moved_id: string,
       target_column_id: string,
@@ -175,9 +189,19 @@ const kinds = [
     parent: "board_id",
     newList: () =>
       insert("boards", { workspace_id: workspaceId, title: "B", position: 1 }),
-    savePosition: (id: string, _listId: string, position: number) =>
-      reorderColumn(id, position),
-    respaceByRow: (listId: string) => renormalizeColumnPositions(listId),
+    saveMove: async (
+      id: string,
+      _listId: string,
+      afterId: string | null,
+      beforeId: string | null,
+    ): Promise<ActionResult> => {
+      const { error, columns } = await reorderColumn(id, { afterId, beforeId });
+      return { error, rows: columns };
+    },
+    saveRespacing: async (listId: string): Promise<ActionResult> => {
+      const { error, columns } = await respaceColumns(listId);
+      return { error, rows: columns };
+    },
     move: (
       moved_id: string,
       _listId: string,
@@ -237,8 +261,8 @@ async function fill(
   return ids;
 }
 
-describe.each(kinds)("$table: saved one row at a time", (kind) => {
-  const { savePosition, respaceByRow } = kind;
+describe.each(kinds)("$table: saved by the server actions", (kind) => {
+  const { saveMove, saveRespacing } = kind;
   let listId: string;
   let ids: Record<string, string>;
 
@@ -247,33 +271,92 @@ describe.each(kinds)("$table: saved one row at a time", (kind) => {
     ids = await fill(kind, listId, { A: 5, B: 5.00001, C: 9, D: 20 });
   });
 
-  // These show the fault in #30, by the wrong order it leaves. When the actions
-  // use the functions tested below (#33), the move is kept.
-  it("lose a move made between the read and the writes of a re-spacing", async () => {
+  it("keep a move made while a re-spacing is being saved", async () => {
     const move = vi.fn(() =>
-      as(teammate.client, () => savePosition(ids.A!, listId, 30)),
+      as(teammate.client, () => saveMove(ids.A!, listId, ids.D!, null)),
     );
     const client = clientWritingAfter(member, move);
 
-    const result = await as(client, () => respaceByRow(listId));
+    const result = await as(client, () => saveRespacing(listId));
 
     expect(result.error).toBeUndefined();
-    // The order below is also the one at the start, so the move has to be saved.
     expect(move).toHaveBeenCalledOnce();
     expect((await move.mock.results[0]!.value).error).toBeUndefined();
-    expect(await titlesOf(kind, listId)).toBe("A B C D"); // Not "B C D A".
+    expect(await titlesOf(kind, listId)).toBe("B C D A");
   });
 
-  it("misplace a move saved after a re-spacing it did not know of", async () => {
+  it("place a move saved after a re-spacing it did not know of", async () => {
     const client = clientWritingAfter(teammate, () =>
-      as(member.client, () => respaceByRow(listId)),
+      as(member.client, () => saveRespacing(listId)),
     );
 
-    // D goes between B and C, which are at 5.00001 and 9.
-    const result = await as(client, () => savePosition(ids.D!, listId, 7));
+    const result = await as(client, () =>
+      saveMove(ids.D!, listId, ids.B!, ids.C!),
+    );
 
     expect(result.error).toBeUndefined();
-    expect(await titlesOf(kind, listId)).toBe("A B C D"); // Not "A B D C".
+    expect(await titlesOf(kind, listId)).toBe("A B D C");
+  });
+
+  it("return every row a move wrote", async () => {
+    const saved = async (after: string, before: string) => {
+      const { rows } = await as(member.client, () =>
+        saveMove(ids.D!, listId, ids[after]!, ids[before]!),
+      );
+      return rows!
+        .map(({ title, position }) => `${title}${position}`)
+        .sort()
+        .join(" ");
+    };
+    expect(await saved("B", "C")).toMatch(/^D7\.\d+$/);
+
+    await service
+      .from(kind.table)
+      .update({ position: 5 })
+      .eq(kind.parent, listId);
+    const [first, second] = await rowsOf(kind, listId).then((rows) =>
+      rows.filter((row) => row.title !== "D"),
+    );
+    expect((await saved(first!.title, second!.title)).split(" ")).toHaveLength(
+      4,
+    );
+  });
+
+  it("return the error of a move or re-spacing that is refused", async () => {
+    const before = await rowsOf(kind, listId);
+    const move = await as(outsider.client, () =>
+      saveMove(ids.A!, listId, ids.D!, null),
+    );
+    const respacing = await as(outsider.client, () => saveRespacing(listId));
+
+    expect(move).toEqual({ error: kind.notFound, rows: undefined });
+    expect(respacing).toEqual({ error: kind.respaceDenied, rows: undefined });
+    expect(await rowsOf(kind, listId)).toEqual(before);
+  });
+});
+
+describe("the activity log", () => {
+  it("records a move to another column, but not within one", async () => {
+    vi.mocked(logActivity).mockClear();
+    caller.id = member.id;
+    const cards = kinds[0]!;
+    const other = await cards.newList();
+    const ids = await fill(cards, columnId, { A: 0, B: 1 });
+    const move = (to: string, afterId: string | null) =>
+      as(member.client, () =>
+        moveCard(ids.A!, { columnId: to, afterId, beforeId: null }),
+      );
+
+    expect((await move(columnId, ids.B!)).error).toBeUndefined();
+    expect(logActivity).not.toHaveBeenCalled();
+
+    expect((await move(other, null)).error).toBeUndefined();
+    expect(logActivity).toHaveBeenCalledExactlyOnceWith(member.client, {
+      boardId,
+      action: "card_moved",
+      metadata: { cardTitle: "A", fromColumn: "List", toColumn: "New" },
+      actorId: member.id,
+    });
   });
 });
 

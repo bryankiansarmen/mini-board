@@ -20,22 +20,11 @@ export function detectPositionDrift(positions: number[]): boolean {
 
 // Re-normalizes items to whole-integer spacing in position order. Uses a
 // stable sort so ties (equal positions) keep their current relative order;
-// re-normalization must never reorder cards, only tighten their spacing.
+// re-normalization must never reorder items, only tighten their spacing.
 export function renormalizePositions<T extends Positioned>(
   items: T[],
 ): Array<{ id: string; position: number }> {
   return [...items]
     .sort((a, b) => a.position - b.position)
     .map((item, index) => ({ id: item.id, position: index }));
-}
-
-// The rows of a re-spacing as they are after its writes. One that was not
-// written, because its write failed or it is gone, is returned as it was read.
-export function savedRows<T extends { id: string }>(
-  read: T[],
-  results: { data: T | null }[],
-): T[] {
-  const saved = new Map<string, T>();
-  for (const { data: row } of results) if (row) saved.set(row.id, row);
-  return read.map((row) => saved.get(row.id) ?? row);
 }

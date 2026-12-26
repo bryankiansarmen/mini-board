@@ -289,6 +289,97 @@ test("one failed move does not undo another", async ({ page }) => {
   await expect(cardTitles(page, "Done")).toHaveText(["B"]);
 });
 
+// "Two" goes next to "Four", whose own move then fails and takes it back.
+for (const kind of ["card", "column"] as const) {
+  test(`a ${kind} stays in place when the one it was put after goes back`, async ({
+    page,
+  }) => {
+    const titles = ["One", "Two", "Three", "Four"];
+    const isCard = kind === "card";
+    await setUpBoard(
+      page,
+      isCard ? ["To Do"] : titles,
+      isCard ? { "To Do": titles } : undefined,
+    );
+    const shown = isCard
+      ? cardTitles(page, "To Do")
+      : page.getByRole("heading", { level: 3 });
+    const hold = await holdServerActions(page);
+
+    await chooseFromMenu(page, "Four", isCard ? "Move up" : "Move left");
+    await chooseFromMenu(page, "Two", isCard ? "Move down" : "Move right");
+    await expect(shown).toHaveText(["One", "Four", "Two", "Three"]);
+
+    await hold.dropNext();
+    await expect(shown).toHaveText(titles);
+    const saved = nextSave(page);
+    await hold.releaseNext();
+    await saved;
+    await expect(shown).toHaveText(titles);
+    await page.reload();
+    await expect(shown).toHaveText(titles);
+  });
+}
+
+// Deleting a column deletes the cards that are still saved in it.
+for (const reopened of [false, true]) {
+  test(`a card moved out of a column survives the column's deletion${reopened ? " after the board is reopened" : ""}`, async ({
+    page,
+  }) => {
+    await setUpBoard(page, ["To Do", "Doing", "Done"], {
+      "To Do": ["A"],
+      Doing: ["B"],
+    });
+    const hold = await holdServerActions(page);
+
+    await chooseFromMenu(page, "A", "Move to Done");
+    await chooseFromMenu(page, "B", "Move to Done");
+    if (reopened) {
+      const doing = page.getByRole("heading", { level: 3, name: "Doing" });
+      await page.goBack();
+      await expect(doing).toBeHidden();
+      await page.goForward();
+      await expect(doing).toBeVisible();
+    }
+    await chooseFromMenu(page, "Doing", "Delete column");
+    const dialog = page.getByRole("dialog", { name: "Delete column?" });
+    await dialog.getByRole("button", { name: "Delete column" }).click();
+
+    for (let save = 0; save < 3; save++) await hold.releaseNext();
+    await expect(dialog).toBeHidden();
+    await page.reload();
+    await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+      "To Do",
+      "Done",
+    ]);
+    await expect(cardTitles(page, "Done")).toHaveText(["A", "B"]);
+  });
+}
+
+test("deleting a card whose move is waiting shows no error", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do", "Done"], { "To Do": ["A", "B"] });
+  const hold = await holdServerActions(page);
+
+  await chooseFromMenu(page, "A", "Move to Done");
+  await chooseFromMenu(page, "B", "Move to Done");
+  await chooseFromMenu(page, "B", "Delete card");
+  const dialog = page.getByRole("dialog", { name: "Delete card?" });
+  await dialog.getByRole("button", { name: "Delete card" }).click();
+
+  for (let save = 0; save < 3; save++) {
+    const saved = nextSave(page);
+    await hold.releaseNext();
+    await saved;
+  }
+  await expect(dialog).toBeHidden();
+  await expect(cardTitles(page, "Done")).toHaveText(["A"]);
+  await page.waitForTimeout(1000);
+  // Read once, because a message goes away by itself.
+  expect(await page.getByText("Couldn't move card").count()).toBe(0);
+});
+
 test("a card moved twice returns to its saved column when both saves fail", async ({
   page,
 }) => {
@@ -459,8 +550,24 @@ test.describe("moves made during a re-spacing", () => {
   // whole numbers it gives out, where a place on the old scale would sort last.
   const DRIFTED = [10, 10.00001, 10.00002, 20];
 
-  const values = (titles: string[]) =>
-    titles.map((title, i) => `('${title}', ${DRIFTED[i]})`).join(", ");
+  // Changes positions behind the page's back, as a teammate would.
+  function setPositions(
+    page: Page,
+    table: "cards" | "columns",
+    titles: string[],
+    positions: number[],
+  ) {
+    const boardId = new URL(page.url()).pathname.split("/").pop()!;
+    const values = titles.map((title, i) => `('${title}', ${positions[i]})`);
+    const onBoard =
+      table === "columns"
+        ? `board_id = '${boardId}'`
+        : `column_id in
+            (select id from public.columns where board_id = '${boardId}')`;
+    sql(`update public.${table} set position = changed.position
+      from (values ${values.join(", ")}) as changed(title, position)
+      where ${table}.title = changed.title and ${onBoard}`);
+  }
 
   async function reloadLive(page: Page) {
     await page.reload();
@@ -472,11 +579,7 @@ test.describe("moves made during a re-spacing", () => {
   async function setUpDriftedCards(page: Page) {
     const cards = ["One", "Two", "Three", "Four"];
     await setUpBoard(page, ["To Do"], { "To Do": cards });
-    const boardId = new URL(page.url()).pathname.split("/").pop()!;
-    sql(`update public.cards set position = drifted.position
-      from (values ${values(cards)}) as drifted(title, position)
-      where cards.title = drifted.title and cards.column_id in
-        (select id from public.columns where board_id = '${boardId}')`);
+    setPositions(page, "cards", cards, DRIFTED);
     await reloadLive(page);
     await expect(cardTitles(page, "To Do")).toHaveText(cards);
   }
@@ -550,10 +653,7 @@ test.describe("moves made during a re-spacing", () => {
   test("a column moved to the front lands there", async ({ page }) => {
     const columns = ["One", "Two", "Three", "Four"];
     await setUpBoard(page, columns);
-    const boardId = new URL(page.url()).pathname.split("/").pop()!;
-    sql(`update public.columns set position = drifted.position
-      from (values ${values(columns)}) as drifted(title, position)
-      where columns.title = drifted.title and board_id = '${boardId}'`);
+    setPositions(page, "columns", columns, DRIFTED);
     await reloadLive(page);
     const headings = page.getByRole("heading", { level: 3 });
     await expect(headings).toHaveText(columns);
@@ -570,6 +670,81 @@ test.describe("moves made during a re-spacing", () => {
 
     await page.reload();
     await expect(headings).toHaveText(order);
+  });
+
+  // The page picks the place from the positions it has, which a teammate's
+  // re-spacing replaces before the move is saved.
+  for (const kind of ["card", "column"] as const) {
+    test(`a ${kind} lands between its new neighbours after a teammate's re-spacing`, async ({
+      page,
+    }) => {
+      const titles = ["One", "Two", "Three", "Four"];
+      const isCard = kind === "card";
+      await setUpBoard(
+        page,
+        isCard ? ["To Do"] : titles,
+        isCard ? { "To Do": titles } : undefined,
+      );
+      const table = isCard ? "cards" : "columns";
+      setPositions(page, table, titles, [5, 5.5, 9, 20]);
+      await reloadLive(page);
+      const shown = isCard
+        ? cardTitles(page, "To Do")
+        : page.getByRole("heading", { level: 3 });
+      await expect(shown).toHaveText(titles);
+
+      const hold = await holdServerActions(page);
+      await chooseFromMenu(page, "Four", isCard ? "Move up" : "Move left");
+      const order = ["One", "Two", "Four", "Three"];
+      await expect(shown).toHaveText(order);
+      await hold.waitForNext();
+      setPositions(page, table, titles, [0, 1, 2, 3]);
+      await letSaveLand(page, hold);
+      await expect(shown).toHaveText(order);
+
+      await page.reload();
+      await expect(shown).toHaveText(order);
+    });
+  }
+
+  // Cards added at the same moment get the same position.
+  test("a card moves one step between cards with equal positions", async ({
+    page,
+  }) => {
+    const titles = ["One", "Two", "Three", "Four"];
+    await setUpBoard(page, ["To Do"], { "To Do": titles });
+    setPositions(page, "cards", titles, [1, 1, 1, 1]);
+    await reloadLive(page);
+    const shown = cardTitles(page, "To Do");
+    const [first, second, third, fourth] = await shown.allTextContents();
+    const order = [first!, second!, fourth!, third!];
+    const hold = await holdServerActions(page);
+
+    await chooseFromMenu(page, fourth!, "Move up");
+    await expect(shown).toHaveText(order);
+    const orders = await recordBoard(page);
+    await letSaveLand(page, hold);
+    expect(await orders()).toEqual([`To Do ${order.join(" ")}`]);
+
+    await page.reload();
+    await expect(shown).toHaveText(order);
+  });
+
+  test("a failed move between cards with equal positions rolls back", async ({
+    page,
+  }) => {
+    const titles = ["One", "Two", "Three"];
+    await setUpBoard(page, ["To Do"], { "To Do": titles });
+    setPositions(page, "cards", titles, [1, 1, 1]);
+    await reloadLive(page);
+    const shown = cardTitles(page, "To Do");
+    const before = await shown.allTextContents();
+    const hold = await holdServerActions(page);
+
+    await chooseFromMenu(page, before[2]!, "Move up");
+    await expect(shown).toHaveText([before[0]!, before[2]!, before[1]!]);
+    await hold.dropNext();
+    await expect(shown).toHaveText(before);
   });
 });
 
