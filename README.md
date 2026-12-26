@@ -142,3 +142,13 @@ GitHub Actions runs all of these on every pull request, and also checks formatti
 ## Deployment
 
 Production runs on Vercel with a dedicated Supabase project. Preview deployments point at a separate Supabase dev project so a preview bug can never touch production data. Deployment pushes and migrations are verified through local test suites before release.
+
+**Merging to `main` releases to production.** Every other branch gets a preview. Nothing applies migrations automatically, so a change that needs one is released in this order:
+
+1. Merge the migration in its own PR. It must work with the app version that is already live.
+2. Apply it to the dev project, then to production: run `npx supabase db push --dry-run`, check the list, then run `npx supabase db push`.
+3. Check the result in production, then close the ticket for applying it. The app change's PR can't pass its check until then.
+4. Test the app change in its preview, re-run its `record` check, and merge.
+5. Check the live app.
+
+To undo a release, use Instant Rollback in Vercel, then revert the PR. This does not undo a migration.
