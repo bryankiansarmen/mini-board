@@ -14,11 +14,54 @@
 -- A plain update doesn't take the board's lock. The rows of the list are locked
 -- too, before their positions are read, so a re-spacing can't overwrite one.
 
--- Puts a card in a column, right after `after_id`, or else right before
--- `before_id`. Null stands for an end of the column. If neither is there any
--- more the card goes to the end, or to the start if that is where it was put.
--- Returns every card it wrote: the moved one, or the whole column when there was
--- no room left between the two.
+-- How many rows of a list come before one put right after `after_id`, or else
+-- right before `before_id`. Null stands for an end of the list. If neither is
+-- there any more it goes to the end, or to the start if that is where it was put.
+create function place_in_list(others uuid[], after_id uuid, before_id uuid)
+returns integer
+language sql
+immutable
+set search_path = ''
+as $$
+  select coalesce(
+    array_position(others, after_id),
+    array_position(others, before_id) - 1,
+    case when after_id is null and before_id is not null then 0 end,
+    cardinality(others)
+  );
+$$;
+
+-- A position between two others, where null stands for an end of the list. Null
+-- when there is no room, which includes a result too small or large for a float.
+create function position_between(previous float, next float)
+returns float
+language plpgsql
+immutable
+set search_path = ''
+as $$
+declare
+  target float;
+begin
+  target := case
+    when previous is null and next is null then 0
+    when previous is null then next - 1
+    when next is null then previous + 1
+    else (previous + next) / 2
+  end;
+  if target > coalesce(previous, '-infinity')
+    and target < coalesce(next, 'infinity')
+  then
+    return target;
+  end if;
+  return null;
+exception
+  when numeric_value_out_of_range then
+    return null;
+end;
+$$;
+
+-- Puts a card in a column, between two others. Returns every card it wrote: the
+-- moved one, or the whole column when there was no room left between the two.
 create function move_card(
   moved_id uuid,
   target_column_id uuid,
@@ -74,26 +117,13 @@ begin
   from cards
   where column_id = target_column_id and id <> moved_id;
 
-  -- How many cards come before the moved one.
-  slot := coalesce(
-    array_position(others, after_id),
-    array_position(others, before_id) - 1,
-    case when after_id is null and before_id is not null then 0 end,
-    cardinality(others)
-  );
+  slot := place_in_list(others, after_id, before_id);
 
   select position into previous from cards where id = others[slot];
   select position into next from cards where id = others[slot + 1];
-  target := case
-    when previous is null and next is null then 0
-    when previous is null then next - 1
-    when next is null then previous + 1
-    else (previous + next) / 2
-  end;
+  target := position_between(previous, next);
 
-  if target > coalesce(previous, '-infinity')
-    and target < coalesce(next, 'infinity')
-  then
+  if target is not null then
     return query
     update cards
     set column_id = target_column_id, position = target
@@ -106,6 +136,8 @@ begin
     from unnest(others[:slot] || moved_id || others[slot + 1:])
       with ordinality as ordered (id, place)
     where cards.id = ordered.id
+      -- A plain update may have taken out a card that came in after the lock.
+      and (cards.id = moved_id or cards.column_id = target_column_id)
     returning cards.*;
   end if;
 end;
@@ -149,25 +181,13 @@ begin
   from columns
   where board_id = locked_board_id and id <> moved_id;
 
-  slot := coalesce(
-    array_position(others, after_id),
-    array_position(others, before_id) - 1,
-    case when after_id is null and before_id is not null then 0 end,
-    cardinality(others)
-  );
+  slot := place_in_list(others, after_id, before_id);
 
   select position into previous from columns where id = others[slot];
   select position into next from columns where id = others[slot + 1];
-  target := case
-    when previous is null and next is null then 0
-    when previous is null then next - 1
-    when next is null then previous + 1
-    else (previous + next) / 2
-  end;
+  target := position_between(previous, next);
 
-  if target > coalesce(previous, '-infinity')
-    and target < coalesce(next, 'infinity')
-  then
+  if target is not null then
     return query
     update columns
     set position = target
@@ -223,6 +243,7 @@ begin
     where column_id = target_column_id
   ) as ordered
   where cards.id = ordered.id
+    -- A plain update may have taken out a card that came in after the lock.
     and cards.column_id = target_column_id
     and cards.position <> ordered.place;
 
@@ -271,13 +292,17 @@ $$;
 -- Only signed-in people can call these. Postgres lets everyone by default, and
 -- a hosted project may grant the API roles access by default as well.
 revoke execute on function
+  place_in_list(uuid[], uuid, uuid),
+  position_between(float, float),
   move_card(uuid, uuid, uuid, uuid),
   move_column(uuid, uuid, uuid),
   respace_cards(uuid),
   respace_columns(uuid)
-from public, anon;
+from public, anon, service_role;
 
 grant execute on function
+  place_in_list(uuid[], uuid, uuid),
+  position_between(float, float),
   move_card(uuid, uuid, uuid, uuid),
   move_column(uuid, uuid, uuid),
   respace_cards(uuid),

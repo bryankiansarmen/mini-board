@@ -97,9 +97,9 @@ export function alterTable(statement: string) {
   return changingTables([statement, "commit"]);
 }
 
-// Runs the statements in one transaction and rolls it back. The person is
+// Runs the statements in one transaction that is never saved. The person is
 // signed in, but the role is left to the statements so they can prepare first.
-export function inTransaction(person: Person, statements: string[]) {
+export function inRolledBackTransaction(person: Person, statements: string[]) {
   return changingTables([identify(person), ...statements, "rollback"]);
 }
 

@@ -10,8 +10,8 @@ try {
 let database: string | undefined;
 
 // Call it in beforeAll, so that a run pointed at the wrong stack stops before
-// it has done anything. Returns the database container's name.
-export function connectDatabase() {
+// it has done anything.
+export function connectDatabase(): string {
   database = miniBoardDatabase(process.env.NEXT_PUBLIC_SUPABASE_URL, (port) =>
     execFileSync("docker", [
       "ps",

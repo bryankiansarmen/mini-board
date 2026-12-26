@@ -20,13 +20,16 @@ import {
   alterTable,
   connect,
   holdOpen,
-  inTransaction,
+  inRolledBackTransaction,
   statementFor,
   type Call,
 } from "./session";
 
 // Moves and re-spacings of the same list by different people, at the same time.
 // The server actions run for real, except for what needs a Next.js request.
+
+// Waiting for another transaction can take longer than the default 5 seconds.
+vi.setConfig({ testTimeout: 20_000 });
 
 const caller = vi.hoisted(() => ({ client: null as unknown, id: "" }));
 vi.mock("@/lib/auth/action-context", () => ({
@@ -59,7 +62,8 @@ function clientFor(token: string, fetch = globalThis.fetch) {
   });
 }
 
-// A client whose writes wait until `before` is done, once it has been called.
+// A client whose first write starts `before`. All its writes wait for that to
+// finish, so `before` happens between what the client read and what it writes.
 function clientWritingAfter(person: Person, before: () => Promise<unknown>) {
   let done: Promise<unknown> | undefined;
   return clientFor(person.token, async (input, init) => {
@@ -243,35 +247,30 @@ describe.each(kinds)("$table: saved one row at a time", (kind) => {
     ids = await fill(kind, listId, { A: 5, B: 5.00001, C: 9, D: 20 });
   });
 
-  // Expected failures until the actions use the functions tested below (#33).
-  it.fails(
-    "keep a move made between the read and the writes of a re-spacing",
-    async () => {
-      const client = clientWritingAfter(member, () =>
-        as(teammate.client, () => savePosition(ids.A!, listId, 30)),
-      );
+  // These show the fault in #30, by the wrong order it leaves. When the actions
+  // use the functions tested below (#33), the move is kept.
+  it("lose a move made between the read and the writes of a re-spacing", async () => {
+    const client = clientWritingAfter(member, () =>
+      as(teammate.client, () => savePosition(ids.A!, listId, 30)),
+    );
 
-      const result = await as(client, () => respaceByRow(listId));
+    const result = await as(client, () => respaceByRow(listId));
 
-      expect(result.error).toBeUndefined();
-      expect(await titlesOf(kind, listId)).toBe("B C D A");
-    },
-  );
+    expect(result.error).toBeUndefined();
+    expect(await titlesOf(kind, listId)).toBe("A B C D"); // Not "B C D A".
+  });
 
-  it.fails(
-    "keep a move saved after a re-spacing it did not know of",
-    async () => {
-      const client = clientWritingAfter(teammate, () =>
-        as(member.client, () => respaceByRow(listId)),
-      );
+  it("misplace a move saved after a re-spacing it did not know of", async () => {
+    const client = clientWritingAfter(teammate, () =>
+      as(member.client, () => respaceByRow(listId)),
+    );
 
-      // D goes between B and C, which are at 5.00001 and 9.
-      const result = await as(client, () => savePosition(ids.D!, listId, 7));
+    // D goes between B and C, which are at 5.00001 and 9.
+    const result = await as(client, () => savePosition(ids.D!, listId, 7));
 
-      expect(result.error).toBeUndefined();
-      expect(await titlesOf(kind, listId)).toBe("A B D C");
-    },
-  );
+    expect(result.error).toBeUndefined();
+    expect(await titlesOf(kind, listId)).toBe("A B C D"); // Not "A B D C".
+  });
 });
 
 describe.each(kinds)("$table: saved by the database functions", (kind) => {
@@ -330,6 +329,8 @@ describe.each(kinds)("$table: saved by the database functions", (kind) => {
     it.each([
       ["equal", { A: 1, B: 1, C: 1 }],
       ["too close to divide", { A: 0, B: 1, C: 1 + Number.EPSILON }],
+      ["too small to divide", { A: -1, B: 0, C: Number.MIN_VALUE }],
+      ["too large to add up", { A: 0, B: 1e308, C: 1.5e308 }],
     ])("makes room between positions that are %s", async (_case, start) => {
       await startWith(start);
       // Equal positions are ordered by id, so the order has to be read.
@@ -547,7 +548,7 @@ describe.each(kinds)("$table: saved by the database functions", (kind) => {
       "doesn't let someone who can only view %s",
       async (_name, act, denied) => {
         await expect(
-          inTransaction(outsider, [
+          inRolledBackTransaction(outsider, [
             ...["cards", "columns", "boards"].map(
               (table) =>
                 `create policy viewer on ${table} for select
@@ -693,7 +694,7 @@ describe("cards: moved between columns by the database functions", () => {
     },
   );
 
-  it("does not deadlock when two cards change places between columns", async () => {
+  it("keeps both moves when two cards change places between columns", async () => {
     const first = await holdOpen(
       member,
       cards.move(ids.A!, otherId, ids.X!, ids.Y!),
