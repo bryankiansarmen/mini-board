@@ -106,7 +106,11 @@ export function inRolledBackTransaction(person: Person, statements: string[]) {
 // Runs a statement as the person and leaves its transaction open.
 export async function holdOpen(person: Person, work: Call | string) {
   const session = openSession();
+  // Connected before anything waits: connecting can be slow, and the one that
+  // waits is cancelled after 8 seconds.
+  const watcher = openSession();
   try {
+    await watcher.run("select 1");
     await session.run("begin");
     const pid = await session.run("select pg_backend_pid()");
     await session.run(identify(person));
@@ -117,7 +121,6 @@ export async function holdOpen(person: Person, work: Call | string) {
       // Commits as soon as another transaction waits for this one. Fails if
       // none does, because then the two did not overlap.
       async commitOnceBlocking() {
-        const watcher = openSession();
         try {
           const deadline = Date.now() + 5000;
           const waiting = `select count(*) from pg_stat_activity
@@ -135,6 +138,7 @@ export async function holdOpen(person: Person, work: Call | string) {
       },
     };
   } catch (error) {
+    await watcher.close();
     await session.close();
     throw error;
   }

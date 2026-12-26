@@ -12,7 +12,9 @@
 -- which looks up its tables by unqualified name.
 --
 -- A plain update doesn't take the board's lock. The rows of the list are locked
--- too, before their positions are read, so a re-spacing can't overwrite one.
+-- too, before their positions are read, so a plain update to one of them is
+-- either seen or waits. A card that a plain update brings in after that isn't
+-- locked, so another plain update that moves it within the list can still be lost.
 
 -- How many rows of a list come before one put right after `after_id`, or else
 -- right before `before_id`. Null stands for an end of the list. If neither is
@@ -32,7 +34,8 @@ as $$
 $$;
 
 -- A position between two others, where null stands for an end of the list. Null
--- when there is no room, which includes a result too small or large for a float.
+-- when there is no room, which includes a sum too large or a half too small for a
+-- float.
 create function position_between(previous float, next float)
 returns float
 language plpgsql

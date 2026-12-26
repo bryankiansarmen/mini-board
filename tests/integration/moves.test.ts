@@ -250,13 +250,17 @@ describe.each(kinds)("$table: saved one row at a time", (kind) => {
   // These show the fault in #30, by the wrong order it leaves. When the actions
   // use the functions tested below (#33), the move is kept.
   it("lose a move made between the read and the writes of a re-spacing", async () => {
-    const client = clientWritingAfter(member, () =>
+    const move = vi.fn(() =>
       as(teammate.client, () => savePosition(ids.A!, listId, 30)),
     );
+    const client = clientWritingAfter(member, move);
 
     const result = await as(client, () => respaceByRow(listId));
 
     expect(result.error).toBeUndefined();
+    // The order below is also the one at the start, so the move has to be saved.
+    expect(move).toHaveBeenCalledOnce();
+    expect((await move.mock.results[0]!.value).error).toBeUndefined();
     expect(await titlesOf(kind, listId)).toBe("A B C D"); // Not "B C D A".
   });
 
@@ -509,6 +513,25 @@ describe.each(kinds)("$table: saved by the database functions", (kind) => {
       expect(await titles()).toBe("B A D C");
       expect(new Set(await positions()).size).toBe(4);
     });
+
+    // The app that is live now saves a move with a plain update.
+    it.each([
+      ["re-spacing", respacing, "A C D B"],
+      ["move", () => moving("A", "B", null), "C D B A"],
+    ])(
+      "keeps a plain update that is being saved when a %s starts",
+      async (_name, act, order) => {
+        const first = await holdOpen(
+          teammate,
+          `update ${kind.table} set position = 30 where id = '${ids.B}'`,
+        );
+        const second = send(member.client, act());
+        await first.commitOnceBlocking();
+
+        expect((await second).error).toBeNull();
+        expect(await titles()).toBe(order);
+      },
+    );
   });
 
   describe("access", () => {
@@ -672,27 +695,19 @@ describe("cards: moved between columns by the database functions", () => {
     ]);
   });
 
-  // The app that is live now saves a move with a plain update.
-  it.each([
-    ["out of the column", () => otherId, 40.5, "A C D", "X B Y"],
-    ["within the column", () => columnId, 30, "A C D B", "X Y"],
-  ])(
-    "keeps a plain update that moves a card %s",
-    async (_case, toColumn, position, order, otherOrder) => {
-      await fill(cards, columnId, { D: 20 });
-      const first = await holdOpen(
-        teammate,
-        `update cards set column_id = '${toColumn()}', position = ${position}
-           where id = '${ids.B}'`,
-      );
-      const second = send(member.client, cards.respace(columnId));
-      await first.commitOnceBlocking();
+  it("keeps a plain update that moves a card out of a column during its re-spacing", async () => {
+    const first = await holdOpen(
+      teammate,
+      `update cards set column_id = '${otherId}', position = 40.5
+         where id = '${ids.B}'`,
+    );
+    const second = send(member.client, cards.respace(columnId));
+    await first.commitOnceBlocking();
 
-      expect((await second).error).toBeNull();
-      expect(await titlesOf(cards, columnId)).toBe(order);
-      expect(await titlesOf(cards, otherId)).toBe(otherOrder);
-    },
-  );
+    expect((await second).error).toBeNull();
+    expect(await titlesOf(cards, columnId)).toBe("A C");
+    expect(await titlesOf(cards, otherId)).toBe("X B Y");
+  });
 
   it("keeps both moves when two cards change places between columns", async () => {
     const first = await holdOpen(
