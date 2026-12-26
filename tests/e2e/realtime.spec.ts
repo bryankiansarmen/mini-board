@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { joinWithCode } from "./helpers";
+import { dragCardTo, joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -92,30 +92,6 @@ async function waitForMoveResponse(
   );
 }
 
-async function dragCardToColumn(
-  page: import("@playwright/test").Page,
-  cardTitle: string,
-  targetHeading: string,
-) {
-  const card = page.getByText(cardTitle, { exact: true });
-  const target = page.getByRole("heading", { level: 3, name: targetHeading });
-  const cardBox = await card.boundingBox();
-  const targetBox = await target.boundingBox();
-  expect(cardBox).not.toBeNull();
-  expect(targetBox).not.toBeNull();
-  await page.mouse.move(
-    cardBox!.x + cardBox!.width / 2,
-    cardBox!.y + cardBox!.height / 2,
-  );
-  await page.mouse.down();
-  await page.mouse.move(
-    targetBox!.x + targetBox!.width / 2,
-    targetBox!.y + targetBox!.height / 2,
-    { steps: 15 },
-  );
-  await page.mouse.up();
-}
-
 async function columnCardTitles(
   page: import("@playwright/test").Page,
   heading: string,
@@ -194,7 +170,11 @@ test("card moved in context A appears moved in context B with no duplication or 
   // Set up the response waiter BEFORE the drag so the POST is captured.
   const moveResponse = waitForMoveResponse(owner);
 
-  await dragCardToColumn(owner, "Sync Me", "Done");
+  await dragCardTo(
+    owner,
+    "Sync Me",
+    owner.getByRole("heading", { level: 3, name: "Done" }),
+  );
   await moveResponse;
 
   // Owner's own board reflects the move (optimistic + server).
@@ -240,8 +220,16 @@ test("concurrent drags of the same card converge to a single consistent state in
   const ownerMove = waitForMoveResponse(owner);
   const memberMove = waitForMoveResponse(member);
 
-  await dragCardToColumn(owner, "Race Card", "Doing");
-  await dragCardToColumn(member, "Race Card", "Done");
+  await dragCardTo(
+    owner,
+    "Race Card",
+    owner.getByRole("heading", { level: 3, name: "Doing" }),
+  );
+  await dragCardTo(
+    member,
+    "Race Card",
+    member.getByRole("heading", { level: 3, name: "Done" }),
+  );
 
   await Promise.all([ownerMove, memberMove]);
 

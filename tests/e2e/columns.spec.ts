@@ -1,4 +1,5 @@
 import { expect, test } from "@playwright/test";
+import { pressToDrag } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 
@@ -135,8 +136,10 @@ test("column can be dragged to reorder and the order survives a reload", async (
       response.request().method() === "POST" &&
       "next-action" in response.request().headers(),
   );
-  await page.mouse.move(doingBox!.x + doingBox!.width / 2, doingBox!.y + 10);
-  await page.mouse.down();
+  await pressToDrag(page, {
+    x: doingBox!.x + doingBox!.width / 2,
+    y: doingBox!.y + 10,
+  });
   await page.mouse.move(
     toDoBox!.x + toDoBox!.width / 2,
     toDoBox!.y + toDoBox!.height / 2,

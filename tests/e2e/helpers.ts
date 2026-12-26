@@ -170,6 +170,20 @@ export function cardTitles(page: Page, heading: string): Locator {
   return column(page, heading).locator("p.text-sm");
 }
 
+// Until then the board ignores drags.
+export async function waitForDragReady(page: Page) {
+  await expect(page.locator('[data-drag-ready="true"]')).toBeVisible({
+    timeout: 15_000,
+  });
+}
+
+// Presses the mouse where a drag starts, once the board accepts drags.
+export async function pressToDrag(page: Page, at: { x: number; y: number }) {
+  await waitForDragReady(page);
+  await page.mouse.move(at.x, at.y);
+  await page.mouse.down();
+}
+
 // Explicit mouse gestures rather than dragTo so dnd-kit's MouseSensor sees
 // the intermediate mousemove steps.
 export async function dragCardTo(
@@ -185,11 +199,10 @@ export async function dragCardTo(
   const targetBox = await target.boundingBox();
   expect(cardBox).not.toBeNull();
   expect(targetBox).not.toBeNull();
-  await page.mouse.move(
-    cardBox!.x + cardBox!.width / 2,
-    cardBox!.y + cardBox!.height / 2,
-  );
-  await page.mouse.down();
+  await pressToDrag(page, {
+    x: cardBox!.x + cardBox!.width / 2,
+    y: cardBox!.y + cardBox!.height / 2,
+  });
   await page.mouse.move(
     targetBox!.x + targetBox!.width / 2,
     targetBox!.y + targetBox!.height / 2,

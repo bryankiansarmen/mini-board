@@ -1,5 +1,5 @@
 import { chromium, devices, expect, test, type Page } from "@playwright/test";
-import { createBoard, joinWithCode } from "./helpers";
+import { createBoard, dragCardTo, joinWithCode } from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -103,32 +103,6 @@ async function waitForMoveResponse(
   );
 }
 
-async function dragCardToColumn(
-  page: import("@playwright/test").Page,
-  cardTitle: string,
-  targetHeading: string,
-) {
-  // Explicit mouse gestures rather than dragTo so dnd-kit's MouseSensor
-  // sees the intermediate mousemove steps (same approach as columns.spec.ts).
-  const card = page.getByText(cardTitle, { exact: true });
-  const target = page.getByRole("heading", { level: 3, name: targetHeading });
-  const cardBox = await card.boundingBox();
-  const targetBox = await target.boundingBox();
-  expect(cardBox).not.toBeNull();
-  expect(targetBox).not.toBeNull();
-  await page.mouse.move(
-    cardBox!.x + cardBox!.width / 2,
-    cardBox!.y + cardBox!.height / 2,
-  );
-  await page.mouse.down();
-  await page.mouse.move(
-    targetBox!.x + targetBox!.width / 2,
-    targetBox!.y + targetBox!.height / 2,
-    { steps: 15 },
-  );
-  await page.mouse.up();
-}
-
 // Cards inside a single column, scoped via the column root (a w-72 div that
 // also contains the column's h3 heading). The loose space-y-2 locator used in
 // the order tests matches cards across every column, which is wrong once a
@@ -173,7 +147,11 @@ test("card can be dragged between columns and the move persists after a reload",
   const moveResponse = waitForMoveResponse(page);
 
   // Drag the card from "To Do" onto the "Done" column.
-  await dragCardToColumn(page, "Drag Me", "Done");
+  await dragCardTo(
+    page,
+    "Drag Me",
+    page.getByRole("heading", { level: 3, name: "Done" }),
+  );
 
   // Wait for the server action to commit so the reload can't race it.
   await moveResponse;
@@ -226,7 +204,11 @@ test("a failed card move rolls back and shows a toast", async ({ browser }) => {
     }
   });
 
-  await dragCardToColumn(page, "Sticky Card", "Done");
+  await dragCardTo(
+    page,
+    "Sticky Card",
+    page.getByRole("heading", { level: 3, name: "Done" }),
+  );
 
   // Card rolled back to its original column.
   await expect(await columnCardTitles(page, "To Do")).toHaveText([

@@ -14,6 +14,11 @@ export type DropColumn = {
 
 const LIST_PREFIX = "column-drop-";
 
+// The id of a column's card list as a drop target, distinct from the column's own.
+export function listTargetId(columnId: UniqueIdentifier) {
+  return `${LIST_PREFIX}${columnId}`;
+}
+
 // What a dragged card is over: a card, or a column's list for a drop at the end
 // of that column. Centers cannot decide this, because a list has the same center
 // as its middle card.
@@ -64,7 +69,7 @@ export const boardCollision: CollisionDetection = (args) => {
   const { active, collisionRect, droppableContainers, droppableRects } = args;
   const ids = new Set(droppableContainers.map(({ id }) => id));
   // A column is being dragged.
-  if (ids.has(`${LIST_PREFIX}${active.id}`)) return closestCenter(args);
+  if (ids.has(listTargetId(active.id))) return closestCenter(args);
 
   const columns: DropColumn[] = [];
   const cards: { id: UniqueIdentifier; rect: Rect }[] = [];
@@ -72,7 +77,7 @@ export const boardCollision: CollisionDetection = (args) => {
     const rect = droppableRects.get(id);
     if (!rect) continue;
     if (String(id).startsWith(LIST_PREFIX)) columns.push({ id, list: rect });
-    else if (!ids.has(`${LIST_PREFIX}${id}`)) cards.push({ id, rect });
+    else if (!ids.has(listTargetId(id))) cards.push({ id, rect });
   }
 
   const point = args.pointerCoordinates ?? {
