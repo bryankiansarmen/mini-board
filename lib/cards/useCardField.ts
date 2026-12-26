@@ -130,7 +130,9 @@ export function useCardField<T>({
 
     if (inFlight) {
       if (isEqual(inFlight.value, value)) return inFlight.done;
-    } else if (isEqual(value, base) || isEqual(value, current)) {
+    } else if (isEqual(value, base)) {
+      // Matching `current` is no reason to skip: it can be older than what is
+      // stored, and the edit would be lost.
       cancel();
       return Promise.resolve(true);
     }

@@ -1,10 +1,11 @@
-import { expect, test, type Page, type WebSocketRoute } from "@playwright/test";
+import { expect, test, type Page } from "@playwright/test";
 import {
   addCard,
   cardTitles,
   column,
   controlRealtime,
   createBoard,
+  holdLiveEvents,
   nextSave,
   setupSharedBoard,
   signUp,
@@ -361,37 +362,6 @@ test("keeps the banner up when the columns change while disconnected", async ({
   await ownerContext.close();
   await memberContext.close();
 });
-
-// Holds back the live events of one table, so that one can arrive after a later
-// save.
-async function holdLiveEvents(page: Page, table: string) {
-  let browserSide!: WebSocketRoute;
-  const held: (string | Buffer)[] = [];
-  await page.routeWebSocket(/realtime\/v1\/websocket/, (socket) => {
-    browserSide = socket;
-    const server = socket.connectToServer();
-    server.onMessage((message) => {
-      const text = message.toString();
-      if (
-        text.includes('"commit_timestamp"') &&
-        text.includes(`"table":"${table}"`)
-      ) {
-        held.push(message);
-      } else {
-        socket.send(message);
-      }
-    });
-  });
-  return {
-    // Waits for the first held event of this type and returns its release.
-    first: async (type: "INSERT" | "UPDATE") => {
-      const find = () =>
-        held.find((message) => message.toString().includes(`"${type}"`));
-      await expect.poll(find, { timeout: 15_000 }).toBeTruthy();
-      return () => browserSide.send(find()!);
-    },
-  };
-}
 
 test("a late live event does not undo a saved move", async ({ page }) => {
   const events = await holdLiveEvents(page, "cards");
