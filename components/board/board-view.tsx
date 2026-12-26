@@ -173,12 +173,12 @@ export function BoardView({
 
   // Cards this user is deleting, so that only other people's deletes are
   // announced.
-  const [deletingIds, setDeletingIds] = useState<ReadonlySet<string>>(
+  const [ownCardDeletes, setOwnCardDeletes] = useState<ReadonlySet<string>>(
     () => new Set(),
   );
 
   function markDeleting(cardIds: string[], deleting: boolean) {
-    setDeletingIds((current) => {
+    setOwnCardDeletes((current) => {
       const next = new Set(current);
       for (const id of cardIds) {
         if (deleting) next.add(id);
@@ -188,11 +188,18 @@ export function BoardView({
     });
   }
 
+  function handleDeletingCard(cardId: string, deleting: boolean) {
+    markDeleting([cardId], deleting);
+    const { beginDelete, cancelDelete } = useBoardStore.getState();
+    if (deleting) beginDelete(cardId);
+    else cancelDelete(cardId);
+  }
+
   // The open card can be deleted from under the modal, directly or along with
   // its column.
   if (detailCardId && !detailCard) {
     setDetailCardId(null);
-    if (!deletingIds.has(detailCardId)) {
+    if (!ownCardDeletes.has(detailCardId)) {
       showToast("This card was deleted.");
     }
   }
@@ -456,8 +463,8 @@ export function BoardView({
     setDeleteError(null);
     const cardIds = (cardsByColumn[pendingDelete.id] ?? []).map((c) => c.id);
     markDeleting(cardIds, true);
-    const { startColumnDelete, cancelColumnDelete } = useBoardStore.getState();
-    startColumnDelete(pendingDelete.id);
+    const { beginDelete, cancelDelete } = useBoardStore.getState();
+    beginDelete(pendingDelete.id);
     startDelete(async () => {
       let failure: string | undefined;
       try {
@@ -468,7 +475,7 @@ export function BoardView({
       }
       if (failure) {
         markDeleting(cardIds, false);
-        cancelColumnDelete(pendingDelete.id);
+        cancelDelete(pendingDelete.id);
         setDeleteError(failure);
         return;
       }
@@ -523,9 +530,7 @@ export function BoardView({
                 members={members}
                 onRequestDelete={() => setPendingDelete(column)}
                 onOpenDetail={setDetailCardId}
-                onDeletingCard={(cardId, deleting) =>
-                  markDeleting([cardId], deleting)
-                }
+                onDeletingCard={handleDeletingCard}
                 onRenamingCard={handleRenamingCard}
                 onMoveCard={handleMoveCard}
                 onReorderCard={handleReorderCard}
