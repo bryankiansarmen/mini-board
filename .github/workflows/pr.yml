@@ -1,5 +1,5 @@
-# Checks the pull request's description. Separate from CI so that editing the
-# description doesn't run every test again.
+# Checks the pull request's description, and that its ticket isn't blocked.
+# Separate from CI so that editing the description doesn't run every test again.
 name: PR
 
 on:
