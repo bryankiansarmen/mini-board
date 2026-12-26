@@ -6,11 +6,11 @@ export function createSaveQueue() {
   let last: Promise<unknown> = Promise.resolve();
   const waiting = new Set<Set<string>>();
 
-  // Takes a save that gives null when it fails, and never rejects.
+  // A save of a move gives the moved item's id, and null when it fails.
   function add<T>(
-    save: (failed: ReadonlySet<string>) => Promise<T | null>,
+    save: (failed: ReadonlySet<string>) => Promise<T>,
     movedId?: string,
-  ): Promise<T | null> {
+  ): Promise<T> {
     const failed = new Set<string>();
     waiting.add(failed);
     const result = last.then(async () => {
@@ -24,7 +24,8 @@ export function createSaveQueue() {
       }
       return saved;
     });
-    last = result;
+    // The caller handles an error. The saves after it are still sent.
+    last = result.catch(() => {});
     return result;
   }
 

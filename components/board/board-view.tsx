@@ -31,6 +31,7 @@ import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { ActivityFeed } from "@/components/board/activity-feed";
 import { ConnectionBanner } from "@/components/board/connection-banner";
+import { deleteCard } from "@/lib/cards/actions";
 import { deleteColumn } from "@/lib/columns/actions";
 import { moveByStep, moveToIndex } from "@/lib/shared/listMove";
 import { SAVE_FAILED } from "@/lib/shared/messages";
@@ -260,7 +261,7 @@ export function BoardView({
     ...(visibleByColumn[id] ?? []).map((card) => card.id),
   ]);
 
-  const { moveCardTo, moveColumnTo } = useBoardMoves({
+  const { moveCardTo, moveColumnTo, saveAfterMoves } = useBoardMoves({
     boardId,
     onCardsChange: setCards,
     onColumnsChange: setColumns,
@@ -469,7 +470,8 @@ export function BoardView({
     startDelete(async () => {
       let failure: string | undefined;
       try {
-        failure = (await deleteColumn(pendingDelete.id)).error;
+        failure = (await saveAfterMoves(() => deleteColumn(pendingDelete.id)))
+          .error;
       } catch (error) {
         unstable_rethrow(error);
         failure = SAVE_FAILED;
@@ -532,6 +534,9 @@ export function BoardView({
                 members={members}
                 onRequestDelete={() => setPendingDelete(column)}
                 onOpenDetail={setDetailCardId}
+                deleteCard={(cardId) =>
+                  saveAfterMoves(() => deleteCard(cardId))
+                }
                 onDeletingCard={handleDeletingCard}
                 onRenamingCard={handleRenamingCard}
                 onMoveCard={handleMoveCard}

@@ -11,7 +11,6 @@ import {
 import { CSS } from "@dnd-kit/utilities";
 import { renameColumn } from "@/lib/columns/actions";
 import { listTargetId } from "@/lib/board/dropTarget";
-import { deleteCard } from "@/lib/cards/actions";
 import { Card } from "@/components/board/card";
 import { useDragReady } from "@/components/board/drag-ready-area";
 import { CreateCardForm } from "@/components/board/create-card-form";
@@ -32,6 +31,7 @@ export function Column({
   members,
   onRequestDelete,
   onOpenDetail,
+  deleteCard,
   onDeletingCard,
   onRenamingCard,
   onMoveCard,
@@ -51,6 +51,7 @@ export function Column({
   members: MemberListItem[];
   onRequestDelete: (columnId: string) => void;
   onOpenDetail: (cardId: string) => void;
+  deleteCard: (cardId: string) => Promise<{ error?: string }>;
   onDeletingCard: (cardId: string, deleting: boolean) => void;
   // Must keep its identity between renders.
   onRenamingCard: (cardId: string, renaming: boolean) => void;

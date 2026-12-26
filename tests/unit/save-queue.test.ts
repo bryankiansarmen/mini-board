@@ -51,6 +51,14 @@ describe("createSaveQueue", () => {
     expect(saves.told.at(-1)).toBe("b:");
   });
 
+  it("still sends the next save when one throws", async () => {
+    const queue = createSaveQueue();
+    const first = queue.add(() => Promise.reject(new Error("offline")));
+    const second = queue.add(async () => "saved");
+    await expect(first).rejects.toThrow("offline");
+    expect(await second).toBe("saved");
+  });
+
   // The place of such an item was already its saved one when the move was made.
   it("does not tell a save made after the failure", async () => {
     const saves = heldSaves();

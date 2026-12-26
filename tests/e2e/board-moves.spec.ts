@@ -321,6 +321,56 @@ for (const kind of ["card", "column"] as const) {
   });
 }
 
+// Deleting a column deletes the cards that are still saved in it.
+test("a card moved out of a column survives the column's deletion", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do", "Doing", "Done"], {
+    "To Do": ["A"],
+    Doing: ["B"],
+  });
+  const hold = await holdServerActions(page);
+
+  await chooseFromMenu(page, "A", "Move to Done");
+  await chooseFromMenu(page, "B", "Move to Done");
+  await chooseFromMenu(page, "Doing", "Delete column");
+  const dialog = page.getByRole("dialog", { name: "Delete column?" });
+  await dialog.getByRole("button", { name: "Delete column" }).click();
+
+  for (let save = 0; save < 3; save++) await hold.releaseNext();
+  await expect(dialog).toBeHidden();
+  await page.reload();
+  await expect(page.getByRole("heading", { level: 3 })).toHaveText([
+    "To Do",
+    "Done",
+  ]);
+  await expect(cardTitles(page, "Done")).toHaveText(["A", "B"]);
+});
+
+test("deleting a card whose move is waiting shows no error", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do", "Done"], { "To Do": ["A", "B"] });
+  const hold = await holdServerActions(page);
+
+  await chooseFromMenu(page, "A", "Move to Done");
+  await chooseFromMenu(page, "B", "Move to Done");
+  await chooseFromMenu(page, "B", "Delete card");
+  const dialog = page.getByRole("dialog", { name: "Delete card?" });
+  await dialog.getByRole("button", { name: "Delete card" }).click();
+
+  for (let save = 0; save < 3; save++) {
+    const saved = nextSave(page);
+    await hold.releaseNext();
+    await saved;
+  }
+  await expect(dialog).toBeHidden();
+  await expect(cardTitles(page, "Done")).toHaveText(["A"]);
+  await page.waitForTimeout(1000);
+  // Read once, because a message goes away by itself.
+  expect(await page.getByText("Couldn't move card").count()).toBe(0);
+});
+
 test("a card moved twice returns to its saved column when both saves fail", async ({
   page,
 }) => {

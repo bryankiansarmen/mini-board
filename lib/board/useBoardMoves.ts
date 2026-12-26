@@ -75,9 +75,7 @@ export function useBoardMoves({
     gate: ReturnType<typeof createRespacingGate>,
     action: () => Promise<void>,
   ) {
-    return gate.run(async () => {
-      await saves.add(action);
-    });
+    return gate.run(() => saves.add(action));
   }
 
   async function moveCardTo(pickMove: (cards: CardRow[]) => CardMove | null) {
@@ -202,5 +200,11 @@ export function useBoardMoves({
     }
   }
 
-  return { moveCardTo, moveColumnTo };
+  // For a delete. Sent before a move that is waiting, the delete of a column
+  // would also delete a card that was moved out of it.
+  function saveAfterMoves<T>(action: () => Promise<T>): Promise<T> {
+    return saves.add(action);
+  }
+
+  return { moveCardTo, moveColumnTo, saveAfterMoves };
 }
