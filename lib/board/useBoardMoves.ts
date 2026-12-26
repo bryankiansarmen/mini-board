@@ -100,7 +100,7 @@ export function useBoardMoves({
     // Before settling, which stops guarding the card's place: from then on only
     // its version tells that a live event carries stale data.
     if (saved?.card) {
-      useBoardStore.getState().applySavedCard(saved.card);
+      useBoardStore.getState().applySavedCards([saved.card]);
       onCardsChange(useBoardStore.getState().cards);
     }
     const revert = cardPlaces.settle(cardId, place, saved !== null);
@@ -124,9 +124,9 @@ export function useBoardMoves({
       await cardRespacing.run(() =>
         respace(
           () => renormalizeCardPositions(place.columnId),
-          ({ positions: written }) => {
+          ({ cards: written }) => {
             if (!written) return;
-            useBoardStore.getState().respaceCards(place.columnId, written);
+            useBoardStore.getState().applySavedCards(written);
             onCardsChange(useBoardStore.getState().cards);
           },
         ),

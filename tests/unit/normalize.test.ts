@@ -3,7 +3,6 @@ import {
   DRIFT_THRESHOLD,
   detectPositionDrift,
   renormalizePositions,
-  writtenPositions,
 } from "@/lib/shared/normalize";
 import { calculateInsertPosition } from "@/lib/columns/position";
 import type { Positioned } from "@/lib/columns/position";
@@ -31,19 +30,6 @@ describe("detectPositionDrift", () => {
 
   it("detects drift regardless of input order", () => {
     expect(detectPositionDrift([1.00005, 2, 0, 1])).toBe(true);
-  });
-});
-
-describe("writtenPositions", () => {
-  it("keeps the old position of an item whose write failed", () => {
-    const previous = [item("a", 5), item("b", 5.00001), item("c", 9)];
-    expect(
-      writtenPositions(previous, renormalizePositions(previous), [
-        { error: null },
-        { error: new Error("denied") },
-        { error: null },
-      ]),
-    ).toEqual([item("a", 0), item("b", 5.00001), item("c", 2)]);
   });
 });
 

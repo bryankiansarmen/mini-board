@@ -1,7 +1,6 @@
 import { create } from "zustand";
 import type { RealtimePostgresChangesPayload } from "@supabase/supabase-js";
 import { createPendingPlaces } from "@/lib/board/pendingPlaces";
-import type { Positioned } from "@/lib/columns/position";
 import type { CardRow, ColumnRow } from "@/types";
 import {
   reconcileCardList,
@@ -36,10 +35,7 @@ function isOlder<T extends { updated_at: string }>(row: T, held: T) {
 // Every card the server sends goes through here, and every column through
 // `receiveColumn`.
 function receiveCard(card: CardRow, held: CardRow | undefined): CardRow {
-  return held && isOlder(card, held) ? held : placeCard(card);
-}
-
-function placeCard(card: CardRow): CardRow {
+  if (held && isOlder(card, held)) return held;
   const { columnId, position } = cardPlaces.observe(card.id, {
     columnId: card.column_id,
     position: card.position,
@@ -81,8 +77,7 @@ type BoardCardsState = {
     attempted: CardPlace,
     previous: CardPlace,
   ) => void;
-  applySavedCard: (card: CardRow) => void;
-  respaceCards: (columnId: string, positions: Positioned[]) => void;
+  applySavedCards: (cards: CardRow[]) => void;
   moveColumnOptimistic: (columnId: string, position: number) => void;
   revertColumnMove: (
     columnId: string,
@@ -176,25 +171,13 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
     })),
 
   // A card deleted while it was being saved stays deleted.
-  applySavedCard: (saved) =>
-    set((state) => ({
-      cards: sortCards(
-        state.cards.map((card) =>
-          card.id === saved.id ? receiveCard(saved, card) : card,
-        ),
-      ),
-    })),
-
-  // A card moved out of the column since keeps the position it has there.
-  respaceCards: (columnId, positions) =>
+  applySavedCards: (cards) =>
     set((state) => {
-      const byId = new Map(positions.map((p) => [p.id, p.position]));
+      const saved = new Map(cards.map((card) => [card.id, card]));
       return {
         cards: sortCards(
           state.cards.map((card) =>
-            card.column_id === columnId && byId.has(card.id)
-              ? placeCard({ ...card, position: byId.get(card.id)! })
-              : card,
+            saved.has(card.id) ? receiveCard(saved.get(card.id)!, card) : card,
           ),
         ),
       };

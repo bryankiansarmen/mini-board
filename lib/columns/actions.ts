@@ -6,6 +6,7 @@ import { NAME_MAX, parseTitle } from "@/lib/shared/title";
 import {
   detectPositionDrift,
   renormalizePositions,
+  savedRows,
 } from "@/lib/shared/normalize";
 import { logActivity } from "@/lib/activity/log";
 import type { ColumnRow } from "@/types";
@@ -234,9 +235,7 @@ export async function renormalizeColumnPositions(
   revalidatePath(`/boards/${boardId}`);
 
   const failed = results.find((result) => result.error);
-  const saved = new Map<string, ColumnRow>();
-  for (const { data: row } of results) if (row) saved.set(row.id, row);
-  const columns = current.map((column) => saved.get(column.id) ?? column);
+  const columns = savedRows(current, results);
   if (failed) {
     return {
       error: failed.error?.message ?? "Failed to re-normalize columns.",
