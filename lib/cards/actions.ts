@@ -247,7 +247,7 @@ export async function moveCard(
 // adjacent positions have drifted within DRIFT_THRESHOLD (repeated midpoint
 // drops between the same two neighbors exhaust the gap). No-op when the
 // column is already within bounds; idempotent and safe to call defensively.
-// Returns the cards as saved. One that was not written is returned as it was.
+// Returns the cards as saved. One that was not written is returned as it was read.
 export async function renormalizeCardPositions(
   columnId: string,
 ): Promise<{ error?: string; cards?: CardRow[] }> {
