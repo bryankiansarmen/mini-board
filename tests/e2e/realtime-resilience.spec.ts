@@ -401,8 +401,6 @@ test("stale data in a live event does not undo a saved move", async ({
   await expect(trigger).toBeFocused();
 });
 
-// Marked as an expected failure (issue #20) only just before the last check, so
-// that a problem in the steps before it still fails the test.
 test("stale data in a live event does not bring back a deleted card", async ({
   page,
 }) => {
@@ -419,7 +417,6 @@ test("stale data in a live event does not bring back a deleted card", async ({
 
   // Nothing should change, so give the event time to be handled.
   await page.waitForTimeout(500);
-  test.fail();
   await expect(cardTitles(page, "To Do")).toHaveCount(0);
 });
 

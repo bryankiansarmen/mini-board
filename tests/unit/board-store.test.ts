@@ -354,7 +354,7 @@ describe("useBoardStore", () => {
       });
 
       it("after the user's delete left it out of a refresh", () => {
-        store().startColumnDelete(doomed.id);
+        store().beginDelete(doomed.id);
         store().hydrateColumns([kept]);
         receive();
         expect(ids()).toEqual(["kept"]);
@@ -362,7 +362,7 @@ describe("useBoardStore", () => {
     });
 
     it("stays on screen and up to date while its delete is being saved", () => {
-      store().startColumnDelete(doomed.id);
+      store().beginDelete(doomed.id);
       expect(ids()).toEqual(["kept", doomed.id]);
 
       store().hydrateColumns([kept, { ...doomed, title: "Refreshed" }]);
@@ -375,17 +375,17 @@ describe("useBoardStore", () => {
     });
 
     it("can be added again once its delete failed", () => {
-      store().startColumnDelete(doomed.id);
-      store().cancelColumnDelete(doomed.id);
+      store().beginDelete(doomed.id);
+      store().cancelDelete(doomed.id);
       store().hydrateColumns([kept]);
       store().hydrateColumns([kept, doomed]);
       expect(ids()).toEqual(["kept", doomed.id]);
     });
 
     it("stays deleted when the save fails after its delete event", () => {
-      store().startColumnDelete(doomed.id);
+      store().beginDelete(doomed.id);
       remove();
-      store().cancelColumnDelete(doomed.id);
+      store().cancelDelete(doomed.id);
       store().reconcileColumn(columnPayload("UPDATE", doomed));
       expect(ids()).toEqual(["kept"]);
     });
@@ -401,6 +401,82 @@ describe("useBoardStore", () => {
     store().hydrateCards([card("b", "c1", 0)]);
     store().applySavedCard(card("a", "c2", 0));
     expect(store().cards.map((c) => c.id)).toEqual(["b"]);
+  });
+
+  describe("a deleted card", () => {
+    const kept = card("kept", "c1", 0);
+    // The store remembers deleted ids, so each test needs its own.
+    let doomed: CardRow;
+    const ids = () => store().cards.map((c) => c.id);
+    const remove = () => store().reconcileCard(cardPayload("DELETE", doomed));
+
+    beforeEach(() => {
+      doomed = card(crypto.randomUUID(), "c1", 1);
+      store().hydrateCards([kept, doomed]);
+    });
+
+    const sources: [string, () => void][] = [
+      [
+        "an INSERT event",
+        () => store().reconcileCard(cardPayload("INSERT", doomed)),
+      ],
+      [
+        "an UPDATE event",
+        () => store().reconcileCard(cardPayload("UPDATE", doomed)),
+      ],
+      ["a page refresh", () => store().hydrateCards([kept, doomed])],
+      ["a save response", () => store().applySavedCard(doomed)],
+    ];
+
+    describe.each(sources)("is not brought back by %s", (_source, receive) => {
+      it("after a delete event", () => {
+        remove();
+        receive();
+        expect(ids()).toEqual(["kept"]);
+      });
+
+      it("after the user's delete left it out of a refresh", () => {
+        store().beginDelete(doomed.id);
+        store().hydrateCards([kept]);
+        receive();
+        expect(ids()).toEqual(["kept"]);
+      });
+    });
+
+    it("stays on screen and up to date while its delete is being saved", () => {
+      store().beginDelete(doomed.id);
+      expect(ids()).toEqual(["kept", doomed.id]);
+
+      store().hydrateCards([kept, { ...doomed, title: "Refreshed" }]);
+      expect(store().cards[1]!.title).toBe("Refreshed");
+
+      store().reconcileCard(
+        cardPayload("UPDATE", { ...doomed, title: "Renamed" }),
+      );
+      expect(store().cards[1]!.title).toBe("Renamed");
+    });
+
+    it("can be added again once its delete failed", () => {
+      store().beginDelete(doomed.id);
+      store().cancelDelete(doomed.id);
+      store().hydrateCards([kept]);
+      store().hydrateCards([kept, doomed]);
+      expect(ids()).toEqual(["kept", doomed.id]);
+    });
+
+    it("stays deleted when the save fails after its delete event", () => {
+      store().beginDelete(doomed.id);
+      remove();
+      store().cancelDelete(doomed.id);
+      store().reconcileCard(cardPayload("UPDATE", doomed));
+      expect(ids()).toEqual(["kept"]);
+    });
+
+    it("does not stop a new card from being added", () => {
+      remove();
+      store().reconcileCard(cardPayload("INSERT", card("new", "c1", 2)));
+      expect(ids()).toEqual(["kept", "new"]);
+    });
   });
 
   it("reconciles a card DELETE via a Realtime payload", () => {
