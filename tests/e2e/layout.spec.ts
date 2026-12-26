@@ -13,7 +13,9 @@ import {
   dragCardTo,
   failServerActions,
   nextSave,
+  pressToDrag,
   signUp,
+  waitForDragReady,
 } from "./helpers";
 
 async function setUpBoard(
@@ -144,8 +146,7 @@ test("a long column scrolls on its own and still takes drops", async ({
   await list.evaluate((el) => el.scrollTo(0, 0));
   const from = (await page.getByText("Mover", { exact: true }).boundingBox())!;
   const to = (await list.boundingBox())!;
-  await page.mouse.move(from.x + 10, from.y + 5);
-  await page.mouse.down();
+  await pressToDrag(page, { x: from.x + 10, y: from.y + 5 });
   await page.mouse.move(to.x + to.width / 2, to.y + to.height - 5, {
     steps: 15,
   });
@@ -340,6 +341,7 @@ test("on touch, a sideways swipe scrolls the columns without dragging", async ({
       type,
       touchPoints: x === undefined ? [] : [{ x, y }],
     });
+  await waitForDragReady(page);
   await touch("touchStart", box.x + 150);
   for (let moved = 20; moved <= 140; moved += 20) {
     await touch("touchMove", box.x + 150 - moved);
@@ -388,8 +390,7 @@ test("a card can be dragged to a column that is off screen", async ({
   const from = (await page
     .getByText("Traveller", { exact: true })
     .boundingBox())!;
-  await page.mouse.move(from.x + 10, from.y + 5);
-  await page.mouse.down();
+  await pressToDrag(page, { x: from.x + 10, y: from.y + 5 });
   await page.mouse.move(895, from.y + 5, { steps: 20 });
   await expect
     .poll(

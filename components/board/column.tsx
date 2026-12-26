@@ -12,6 +12,7 @@ import { CSS } from "@dnd-kit/utilities";
 import { renameColumn } from "@/lib/columns/actions";
 import { deleteCard } from "@/lib/cards/actions";
 import { Card } from "@/components/board/card";
+import { useDragReady } from "@/components/board/drag-ready-area";
 import { CreateCardForm } from "@/components/board/create-card-form";
 import { SAVE_FAILED } from "@/lib/shared/messages";
 import { ActionMenu } from "@/components/ui/action-menu";
@@ -76,7 +77,7 @@ export function Column({
     transform,
     transition,
     isDragging,
-  } = useSortable({ id: column.id });
+  } = useSortable({ id: column.id, disabled: { draggable: !useDragReady() } });
 
   // The card list is a drop target so cards can be dropped into empty columns
   // and between cards. `column-drop-${column.id}` distinguishes this droppable

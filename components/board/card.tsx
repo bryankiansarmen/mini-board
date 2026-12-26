@@ -11,6 +11,7 @@ import {
   DueDateChip,
   LabelBadge,
 } from "@/components/board/card-meta";
+import { useDragReady } from "@/components/board/drag-ready-area";
 import { SAVE_FAILED } from "@/lib/shared/messages";
 import { ActionMenu } from "@/components/ui/action-menu";
 import type { CardBadges, CardRow, ColumnRow, MemberListItem } from "@/types";
@@ -67,7 +68,7 @@ export function Card({
   }, [editing, card.id, onRenaming]);
 
   const { listeners, setNodeRef, transform, transition, isDragging } =
-    useSortable({ id: card.id });
+    useSortable({ id: card.id, disabled: { draggable: !useDragReady() } });
 
   const style = {
     transform: CSS.Transform.toString(transform),

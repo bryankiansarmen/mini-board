@@ -27,6 +27,7 @@ import {
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
 import { Column } from "@/components/board/column";
+import { DragReadyArea } from "@/components/board/drag-ready-area";
 import { ConfirmDialog } from "@/components/ui/confirm-dialog";
 import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { ActivityFeed } from "@/components/board/activity-feed";
@@ -46,7 +47,7 @@ import {
   type CardFilter as Filter,
 } from "@/lib/cards/filter";
 import { computeCardMove, neighborMove } from "@/lib/cards/position";
-import { boardCollision } from "@/lib/board/dropTarget";
+import { LIST_PREFIX, boardCollision } from "@/lib/board/dropTarget";
 import { useBoardMoves } from "@/lib/board/useBoardMoves";
 import { useBoardRealtime } from "@/lib/realtime/useBoardRealtime";
 import { useBoardPresence } from "@/lib/realtime/useBoardPresence";
@@ -252,6 +253,12 @@ export function BoardView({
   const visibleByColumn = groupByColumn(visibleCards);
 
   const columnIds = columns.map((c) => c.id);
+  // From the columns on screen, because a card can arrive before its column.
+  const dropTargetIds = columnIds.flatMap((id) => [
+    id,
+    `${LIST_PREFIX}${id}`,
+    ...(visibleByColumn[id] ?? []).map((card) => card.id),
+  ]);
 
   const { moveCardTo, moveColumnTo } = useBoardMoves({
     boardId,
@@ -512,7 +519,8 @@ export function BoardView({
           items={columnIds}
           strategy={horizontalListSortingStrategy}
         >
-          <div
+          <DragReadyArea
+            targetIds={dropTargetIds}
             data-realtime={realtimeStatus}
             className="flex min-h-0 flex-1 items-start gap-4 overflow-x-auto overflow-y-hidden px-4 pb-4 pt-1 sm:px-6"
           >
@@ -547,7 +555,7 @@ export function BoardView({
               )}
               <CreateColumnForm boardId={boardId} />
             </div>
-          </div>
+          </DragReadyArea>
         </SortableContext>
 
         <DragOverlay>

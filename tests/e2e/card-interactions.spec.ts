@@ -5,7 +5,9 @@ import {
   createBoard,
   failServerActions,
   nextSave,
+  pressToDrag,
   signUp,
+  waitForDragReady,
 } from "./helpers";
 
 async function setUpBoard(
@@ -347,8 +349,10 @@ test("dragging from the actions buttons does not move the card", async ({
 
   for (const name of ["Actions for Still", "Delete Still"]) {
     const box = (await page.getByRole("button", { name }).boundingBox())!;
-    await page.mouse.move(box.x + box.width / 2, box.y + box.height / 2);
-    await page.mouse.down();
+    await pressToDrag(page, {
+      x: box.x + box.width / 2,
+      y: box.y + box.height / 2,
+    });
     await page.mouse.move(target.x + 100, target.y + 80, { steps: 10 });
     // The drag ghost would be a second copy of the title.
     await expect(page.getByText("Still", { exact: true })).toHaveCount(1);
@@ -400,6 +404,7 @@ test("on touch, actions are visible and a swipe does not drag", async ({
       type,
       touchPoints: at === undefined ? [] : [{ x, y: at }],
     });
+  await waitForDragReady(page);
   await touch("touchStart", y);
   for (let moved = 15; moved <= 120; moved += 15) {
     await touch("touchMove", y + moved);

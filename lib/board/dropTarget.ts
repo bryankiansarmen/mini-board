@@ -12,7 +12,7 @@ export type DropColumn = {
   list: Rect;
 };
 
-const LIST_PREFIX = "column-drop-";
+export const LIST_PREFIX = "column-drop-";
 
 // What a dragged card is over: a card, or a column's list for a drop at the end
 // of that column. Centers cannot decide this, because a list has the same center

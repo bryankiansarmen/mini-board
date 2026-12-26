@@ -14,7 +14,9 @@ import {
   failServerActions,
   holdLiveEvents,
   nextSave,
+  pressToDrag,
   signUp,
+  waitForDragReady,
 } from "./helpers";
 
 // Holds each Server Action request from a board page until releaseNext() is
@@ -110,6 +112,78 @@ test("reordering within a column shows immediately", async ({ page }) => {
   await hold.releaseNext();
 });
 
+// Reloads the page and presses the mouse on a card or column, after the render that
+// makes it draggable and before the one that registers their drop targets. dnd-kit's
+// touch sensor adds a listener to the window between the two. That moment is too
+// short to time a real press to.
+async function pressBeforeDropTargets(page: Page, title: string) {
+  await page.addInitScript((title) => {
+    const listen = window.addEventListener;
+    window.addEventListener = function (
+      this: Window,
+      ...args: Parameters<typeof listen>
+    ) {
+      const handle = [
+        ...document.querySelectorAll("[data-card-id] p, h3"),
+      ].find((element) => element.textContent === title);
+      if (args[0] === "touchmove" && handle) {
+        window.addEventListener = listen;
+        const { x, y } = handle.getBoundingClientRect();
+        handle.dispatchEvent(
+          new MouseEvent("mousedown", {
+            bubbles: true,
+            cancelable: true,
+            clientX: x + 5,
+            clientY: y + 5,
+          }),
+        );
+        const ready = document.querySelector('[data-drag-ready="true"]');
+        Object.assign(window, { pressedEarly: !ready });
+      }
+      Reflect.apply(listen, this, args);
+    } as typeof listen;
+  }, title);
+  await page.reload();
+  await waitForDragReady(page);
+  expect(
+    await page.evaluate(
+      () => (window as unknown as { pressedEarly?: boolean }).pressedEarly,
+    ),
+  ).toBe(true);
+}
+
+test("a card can't be picked up before the board can take the drop", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do"], { "To Do": ["One", "Two", "Three"] });
+  await pressBeforeDropTargets(page, "Three");
+
+  const three = page.getByText("Three", { exact: true });
+  const box = (await three.boundingBox())!;
+  await page.mouse.move(box.x + 5, box.y - 30, { steps: 5 });
+  // Time for a drag to show. Its ghost would be a second copy of the title.
+  await page.waitForTimeout(500);
+  await expect(three).toHaveCount(1);
+
+  await dragCardTo(page, "Three", page.getByText("One", { exact: true }));
+  await expect(cardTitles(page, "To Do")).toHaveText(["Three", "One", "Two"]);
+});
+
+test("a column can't be picked up before the board can take the drop", async ({
+  page,
+}) => {
+  await setUpBoard(page, ["To Do", "Done"]);
+  await pressBeforeDropTargets(page, "Done");
+
+  const headings = page.getByRole("heading", { level: 3 });
+  const target = (await headings.first().boundingBox())!;
+  await page.mouse.move(target.x + 10, target.y + 5, { steps: 15 });
+  await page.mouse.up();
+  // Time for a drop to show.
+  await page.waitForTimeout(500);
+  await expect(headings).toHaveText(["To Do", "Done"]);
+});
+
 // The cards are not reloaded first: ones added since the page loaded come after
 // their column in the order that drop targets were added.
 test("a card just added takes drops, and so do the gap and the space around it", async ({
@@ -149,8 +223,7 @@ test("a card just added takes drops, and so do the gap and the space around it",
   const above = (await card("One").locator("xpath=..").boundingBox())!;
   const below = (await card("Two").locator("xpath=..").boundingBox())!;
   const from = (await card("Mover").boundingBox())!;
-  await page.mouse.move(from.x + 10, from.y + 5);
-  await page.mouse.down();
+  await pressToDrag(page, { x: from.x + 10, y: from.y + 5 });
   await page.mouse.move(
     above.x + above.width / 2,
     (above.y + above.height + below.y) / 2,
