@@ -98,7 +98,7 @@ export function useBoardMoves({
       moveCard(cardId, place.columnId, place.position),
     );
     // Before settling, which stops guarding the card's place: from then on only
-    // its version tells that a late live event is older than this move.
+    // its version tells that a live event carries stale data.
     if (saved?.card) {
       useBoardStore.getState().applySavedCard(saved.card);
       onCardsChange(useBoardStore.getState().cards);

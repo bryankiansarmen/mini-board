@@ -242,6 +242,34 @@ export async function failServerActions(
   });
 }
 
+// Holds the next Server Action until released. "send" delays the request,
+// "respond" lets the server apply it and delays the answer, and "fail" drops it.
+export async function holdNextAction(
+  page: Page,
+  mode: "send" | "respond" | "fail",
+) {
+  let release = () => {};
+  const gate = new Promise<void>((resolve) => (release = resolve));
+  let taken = false;
+  let markApplied = () => {};
+  const applied = new Promise<void>((resolve) => (markApplied = resolve));
+  await page.route(/\/boards\/.+/, async (route) => {
+    const request = route.request();
+    if (taken || !request.headers()["next-action"]) {
+      await route.fallback();
+      return;
+    }
+    taken = true;
+    const response = mode === "respond" ? await route.fetch() : null;
+    markApplied();
+    await gate;
+    if (response) await route.fulfill({ response });
+    else if (mode === "send") await route.fallback();
+    else await route.abort();
+  });
+  return { release, applied };
+}
+
 // Holds back the live events of one table, so that one can arrive after a later
 // save. Only applies to sockets opened afterwards.
 export async function holdLiveEvents(page: Page, table: string) {

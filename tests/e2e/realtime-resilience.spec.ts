@@ -363,7 +363,9 @@ test("keeps the banner up when the columns change while disconnected", async ({
   await memberContext.close();
 });
 
-test("a late live event does not undo a saved move", async ({ page }) => {
+test("stale data in a live event does not undo a saved move", async ({
+  page,
+}) => {
   const events = await holdLiveEvents(page, "cards");
   await signUp(
     page,
@@ -396,7 +398,7 @@ test("a late live event does not undo a saved move", async ({ page }) => {
   await expect(trigger).toBeFocused();
 });
 
-test.describe("a late live event about a column", () => {
+test.describe("stale data in a live event about a column", () => {
   const headings = (page: Page) => page.getByRole("heading", { level: 3 });
 
   async function setUp(page: Page, columns: string[]) {
