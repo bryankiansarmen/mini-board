@@ -9,6 +9,8 @@ import {
   addCard,
   createBoard,
   failServerActions,
+  holdLiveEvents,
+  nextSave,
   setupSharedBoard,
   signUp,
 } from "./helpers";
@@ -74,8 +76,11 @@ async function soloCard(browser: Browser) {
   return { context, page, dialog: await openCard(page, "Original") };
 }
 
-async function sharedCard(browser: Browser) {
-  const shared = await setupSharedBoard(browser, ["To Do"]);
+async function sharedCard(
+  browser: Browser,
+  prepareOwner?: (owner: Page) => Promise<void>,
+) {
+  const shared = await setupSharedBoard(browser, ["To Do"], prepareOwner);
   await addCard(shared.owner, "To Do", "Original");
   const memberDialog = await openCard(shared.member, "Original");
   return { ...shared, memberDialog };
@@ -368,8 +373,42 @@ test("a field changed and changed back still follows later changes", async ({
   await expect(memberDialog.getByText("Saving…")).toHaveCount(0);
   await expect(title).toHaveValue("Original");
 
+  // The owner may not have received both changes yet. Typing "Second" while the
+  // page still shows the first one would change nothing, so nothing would save.
+  await owner.reload();
   const ownerDialog = await openCard(owner, "Original");
   await ownerDialog.getByLabel("Card title").fill("Second");
+  await ownerDialog.getByLabel("Card title").press("Enter");
+
+  await expect(title).toHaveValue("Second", { timeout: 15_000 });
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("a typed change is saved when a teammate's older, equal change arrives first", async ({
+  browser,
+}) => {
+  let events!: Awaited<ReturnType<typeof holdLiveEvents>>;
+  const { owner, member, memberDialog, ownerContext, memberContext } =
+    await sharedCard(browser, async (page) => {
+      events = await holdLiveEvents(page, "cards");
+    });
+  const ownerDialog = await openCard(owner, "Original");
+  await ownerDialog.getByLabel("Card title").fill("Second");
+
+  const title = memberDialog.getByLabel("Card title");
+  for (const value of ["Second", "Original"]) {
+    await title.fill(value);
+    const saved = nextSave(member);
+    await title.press("Enter");
+    await saved;
+  }
+
+  // The owner hears of the first change only, and the card is already back to
+  // "Original" on the server.
+  const releaseSecond = await events.first("UPDATE");
+  releaseSecond();
+  await expect(owner.getByText("Second", { exact: true })).toBeVisible();
   await ownerDialog.getByLabel("Card title").press("Enter");
 
   await expect(title).toHaveValue("Second", { timeout: 15_000 });

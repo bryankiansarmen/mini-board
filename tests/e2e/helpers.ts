@@ -127,11 +127,17 @@ export async function waitForRealtime(page: Page) {
 }
 
 // Owner and member contexts, both on the same board with a live subscription.
-export async function setupSharedBoard(browser: Browser, columns: string[]) {
+// `prepareOwner` runs before the owner's page opens anything.
+export async function setupSharedBoard(
+  browser: Browser,
+  columns: string[],
+  prepareOwner?: (owner: Page) => Promise<void>,
+) {
   const ownerContext = await browser.newContext();
   const memberContext = await browser.newContext();
   const owner = await ownerContext.newPage();
   const member = await memberContext.newPage();
+  await prepareOwner?.(owner);
 
   const stamp = uniqueStamp();
   const workspaceName = `Shared WS ${stamp}`;
@@ -234,6 +240,37 @@ export async function failServerActions(
       await route.fallback();
     }
   });
+}
+
+// Holds back the live events of one table, so that one can arrive after a later
+// save. Only applies to sockets opened afterwards.
+export async function holdLiveEvents(page: Page, table: string) {
+  let browserSide!: WebSocketRoute;
+  const held: (string | Buffer)[] = [];
+  await page.routeWebSocket(/realtime\/v1\/websocket/, (socket) => {
+    browserSide = socket;
+    const server = socket.connectToServer();
+    server.onMessage((message) => {
+      const text = message.toString();
+      if (
+        text.includes('"commit_timestamp"') &&
+        text.includes(`"table":"${table}"`)
+      ) {
+        held.push(message);
+      } else {
+        socket.send(message);
+      }
+    });
+  });
+  return {
+    // Waits for the first held event of this type and returns its release.
+    first: async (type: "INSERT" | "UPDATE") => {
+      const find = () =>
+        held.find((message) => message.toString().includes(`"${type}"`));
+      await expect.poll(find, { timeout: 15_000 }).toBeTruthy();
+      return () => browserSide.send(find()!);
+    },
+  };
 }
 
 // Routes the page's Realtime sockets so that they can be cut and refused.
