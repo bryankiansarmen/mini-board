@@ -11,7 +11,7 @@ MVP scope:
 - Email/password authentication
 - Workspace creation and membership via shareable invite code
 - Board, column, and card CRUD
-- Drag-and-drop reordering within and across columns with optimistic updates and fractional position re-normalization
+- Drag-and-drop reordering within and across columns with optimistic updates; the database works out each position, so moves made at the same time are kept
 - Board renaming and reordering from each board's menu
 - Card filters by text, assignee, and due date, set per person and reset on reload
 - Real-time synchronization via Postgres Changes subscriptions
@@ -118,7 +118,7 @@ lib/
   cards/                    → card service, date utilities, filtering, position calculations & server actions
   columns/                  → column actions & position calculations
   members/                  → member management service
-  shared/                   → position drift detection & re-normalization helpers
+  shared/                   → list moves, position drift detection & re-spacing helpers
   theme/                    → useTheme hook with dark mode & system preference support
   realtime/                 → channel subscription hooks & state reconciliation
   supabase/                 → client, server, & service-role Supabase client factories

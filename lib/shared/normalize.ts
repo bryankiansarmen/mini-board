@@ -28,14 +28,3 @@ export function renormalizePositions<T extends Positioned>(
     .sort((a, b) => a.position - b.position)
     .map((item, index) => ({ id: item.id, position: index }));
 }
-
-// The rows of a re-spacing as they are after its writes. One that was not
-// written, because its write failed or it is gone, is returned as it was read.
-export function savedRows<T extends { id: string }>(
-  read: T[],
-  results: { data: T | null }[],
-): T[] {
-  const saved = new Map<string, T>();
-  for (const { data: row } of results) if (row) saved.set(row.id, row);
-  return read.map((row) => saved.get(row.id) ?? row);
-}

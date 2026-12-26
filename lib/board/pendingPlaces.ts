@@ -50,13 +50,16 @@ export function createPendingPlaces<T>(same: (a: T, b: T) => boolean) {
       return entry.shown;
     },
 
-    // Records how one save ended, in the order the moves were made. Once nothing
-    // is left pending, returns the revert needed to bring the screen back to the
-    // saved place, if any.
-    settle(id: string, target: T, ok: boolean) {
+    // Records how one save ended, in the order the moves were made. `saved` is the
+    // place the server gave the item, which can differ from the one shown, or null
+    // if it wrote none. Once nothing is left pending, returns the revert needed to
+    // bring the screen back to the saved place, if any.
+    settle(id: string, saved: T | null) {
       const entry = pending.get(id);
       if (!entry) return null;
-      if (ok && entry.settled >= entry.foreignAfter) entry.saved = target;
+      if (saved !== null && entry.settled >= entry.foreignAfter) {
+        entry.saved = saved;
+      }
       entry.settled += 1;
       if (entry.settled < entry.targets.length) return null;
 

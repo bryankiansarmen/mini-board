@@ -22,7 +22,6 @@ import {
 } from "@dnd-kit/core";
 import {
   SortableContext,
-  arrayMove,
   horizontalListSortingStrategy,
   sortableKeyboardCoordinates,
 } from "@dnd-kit/sortable";
@@ -33,10 +32,7 @@ import { CardDetailModal } from "@/components/board/card-detail-modal";
 import { ActivityFeed } from "@/components/board/activity-feed";
 import { ConnectionBanner } from "@/components/board/connection-banner";
 import { deleteColumn } from "@/lib/columns/actions";
-import {
-  calculatePositionAt,
-  neighborColumnMove,
-} from "@/lib/columns/position";
+import { moveByStep, moveToIndex } from "@/lib/shared/listMove";
 import { SAVE_FAILED } from "@/lib/shared/messages";
 import { todayIso } from "@/lib/cards/dates";
 import {
@@ -46,7 +42,11 @@ import {
   isFilterActive,
   type CardFilter as Filter,
 } from "@/lib/cards/filter";
-import { computeCardMove, neighborMove } from "@/lib/cards/position";
+import {
+  computeCardMove,
+  moveToColumn,
+  neighborMove,
+} from "@/lib/cards/position";
 import { boardCollision, listTargetId } from "@/lib/board/dropTarget";
 import { useBoardMoves } from "@/lib/board/useBoardMoves";
 import { useBoardRealtime } from "@/lib/realtime/useBoardRealtime";
@@ -378,7 +378,7 @@ export function BoardView({
 
     const cardId = String(active.id);
     const columnId = targetColumnId;
-    void moveCardTo(cardId, (cards) =>
+    void moveCardTo((cards) =>
       computeCardMove(cards, cardId, columnId, overCardId),
     );
   }
@@ -412,8 +412,8 @@ export function BoardView({
       if (oldIndex === -1 || newIndex === -1 || newIndex === oldIndex) {
         return null;
       }
-      const reordered = arrayMove(columns, oldIndex, newIndex);
-      return { columnId, position: calculatePositionAt(reordered, newIndex) };
+      const others = columns.filter((c) => c.id !== columnId);
+      return moveToIndex(others, columnId, newIndex);
     });
   }
 
@@ -437,26 +437,20 @@ export function BoardView({
   }, [cards]);
 
   function handleMoveCard(cardId: string, targetColumnId: string) {
-    void moveCardTo(cardId, (cards) => {
-      const card = cards.find((c) => c.id === cardId);
-      if (!card || card.column_id === targetColumnId) return null;
-
-      refocusMoved.current = { cardId, columnId: targetColumnId };
-      const targetCards = cards.filter((c) => c.column_id === targetColumnId);
-      return {
-        columnId: targetColumnId,
-        position: calculatePositionAt(targetCards, targetCards.length),
-      };
+    void moveCardTo((cards) => {
+      const move = moveToColumn(cards, cardId, targetColumnId);
+      if (move) refocusMoved.current = { cardId, columnId: targetColumnId };
+      return move;
     });
   }
 
   function handleReorderCard(cardId: string, direction: "up" | "down") {
-    void moveCardTo(cardId, (cards) => neighborMove(cards, cardId, direction));
+    void moveCardTo((cards) => neighborMove(cards, cardId, direction));
   }
 
   function handleMoveColumn(columnId: string, direction: "left" | "right") {
     void moveColumnTo((columns) =>
-      neighborColumnMove(columns, columnId, direction),
+      moveByStep(columns, columnId, direction === "left" ? -1 : 1),
     );
   }
 

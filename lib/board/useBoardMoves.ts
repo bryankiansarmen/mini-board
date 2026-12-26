@@ -2,18 +2,12 @@
 
 import { useState } from "react";
 import { createRespacingGate } from "@/lib/board/respacingGate";
-import { moveCard, renormalizeCardPositions } from "@/lib/cards/actions";
-import {
-  renormalizeColumnPositions,
-  reorderColumn,
-} from "@/lib/columns/actions";
+import { moveCard, respaceCards } from "@/lib/cards/actions";
+import type { CardMove } from "@/lib/cards/position";
+import { reorderColumn, respaceColumns } from "@/lib/columns/actions";
+import type { ListMove } from "@/lib/shared/listMove";
 import { detectPositionDrift } from "@/lib/shared/normalize";
-import {
-  cardPlaces,
-  columnPositions,
-  useBoardStore,
-  type CardPlace,
-} from "@/lib/store/board";
+import { cardPlaces, columnPositions, useBoardStore } from "@/lib/store/board";
 import type { CardRow, ColumnRow } from "@/types";
 
 const CARD_MOVE_FAILED = "Couldn't move card. Your change was reverted.";
@@ -32,19 +26,19 @@ async function save<T extends { error?: string }>(
   }
 }
 
-// Applies what a re-spacing wrote, some of it even if it failed part of the way.
-// The move that asked for it is already saved, so a failure is only logged and
-// the next move asks again.
+// The move that asked for a re-spacing is already saved, so a failure is only
+// logged and the next move asks again.
 async function respace<T extends { error?: string }>(
   action: () => Promise<T>,
   apply: (result: T) => void,
 ) {
   try {
     const result = await action();
-    apply(result);
     if (result.error) {
       console.error("Failed to re-space positions:", result.error);
+      return;
     }
+    apply(result);
   } catch (error) {
     console.error(
       "Failed to re-space positions:",
@@ -54,11 +48,12 @@ async function respace<T extends { error?: string }>(
 }
 
 // Optimistic card and column moves. Each move updates the store at once and
-// saves. A failure puts back only the item it moved, to the last place that was
-// saved, once that item has no other save in flight. State is read from the
+// saves. A failure puts back only what it moved, to the last place that was
+// saved, once the item has no other save in flight. State is read from the
 // store at call time because several moves can be in flight together. For the
 // same reason a move is given as a function that picks the place from the rows
-// it is passed: during a re-spacing the move waits, and the rows change.
+// it is passed: during a re-spacing the move waits, and the rows change. Shown at
+// once, its position would be on the old scale when the new ones arrive.
 export function useBoardMoves({
   boardId,
   onCardsChange,
@@ -73,43 +68,46 @@ export function useBoardMoves({
   const [cardRespacing] = useState(createRespacingGate);
   const [columnRespacing] = useState(createRespacingGate);
 
-  async function moveCardTo(
-    cardId: string,
-    pickPlace: (cards: CardRow[]) => CardPlace | null,
-  ) {
+  async function moveCardTo(pickMove: (cards: CardRow[]) => CardMove | null) {
     const respaced = cardRespacing.wait();
     if (respaced) await respaced;
 
-    const { cards } = useBoardStore.getState();
-    const card = cards.find((c) => c.id === cardId);
-    const place = pickPlace(cards);
-    if (!card || !place) return;
-    cardPlaces.start(
-      cardId,
-      { columnId: card.column_id, position: card.position },
-      place,
-    );
-    useBoardStore
-      .getState()
-      .moveCardOptimistic(cardId, place.columnId, place.position);
+    const { cards, moveCardOptimistic } = useBoardStore.getState();
+    const move = pickMove(cards);
+    if (!move) return;
+    const { columnId, afterId, beforeId, shown } = move;
+    const held = new Map(cards.map((card) => [card.id, card]));
+    for (const { id, position } of shown) {
+      const card = held.get(id)!;
+      cardPlaces.start(
+        id,
+        { columnId: card.column_id, position: card.position },
+        { columnId, position },
+      );
+      moveCardOptimistic(id, columnId, position);
+    }
     onCardsChange(useBoardStore.getState().cards);
 
     const saved = await save(() =>
-      moveCard(cardId, place.columnId, place.position),
+      moveCard(move.id, { columnId, afterId, beforeId }),
     );
-    // Before settling, which stops guarding the card's place: from then on only
-    // its version tells that a live event carries stale data.
-    if (saved?.card) {
-      useBoardStore.getState().applySavedCards([saved.card]);
-      onCardsChange(useBoardStore.getState().cards);
+    const written = saved?.cards ?? [];
+    // Before settling, which stops guarding the places: from then on only its
+    // version tells that a live event carries stale data.
+    useBoardStore.getState().applySavedCards(written);
+    for (const { id } of shown) {
+      const card = written.find((row) => row.id === id);
+      const revert = cardPlaces.settle(
+        id,
+        card ? { columnId: card.column_id, position: card.position } : null,
+      );
+      if (revert) {
+        useBoardStore
+          .getState()
+          .revertCardMove(id, revert.attempted, revert.previous);
+      }
     }
-    const revert = cardPlaces.settle(cardId, place, saved !== null);
-    if (revert) {
-      useBoardStore
-        .getState()
-        .revertCardMove(cardId, revert.attempted, revert.previous);
-      onCardsChange(useBoardStore.getState().cards);
-    }
+    onCardsChange(useBoardStore.getState().cards);
     if (!saved) {
       onError(CARD_MOVE_FAILED);
       return;
@@ -118,12 +116,12 @@ export function useBoardMoves({
     // Repeated midpoint drops eventually exhaust the gap between neighbors.
     const positions = useBoardStore
       .getState()
-      .cards.filter((c) => c.column_id === place.columnId)
+      .cards.filter((c) => c.column_id === columnId)
       .map((c) => c.position);
     if (detectPositionDrift(positions)) {
       await cardRespacing.run(() =>
         respace(
-          () => renormalizeCardPositions(place.columnId),
+          () => respaceCards(columnId),
           ({ cards: written }) => {
             if (!written) return;
             useBoardStore.getState().applySavedCards(written);
@@ -134,38 +132,39 @@ export function useBoardMoves({
     }
   }
 
-  // The column to move is picked too, because swapping two columns with the same
-  // position can take moving the other one.
   async function moveColumnTo(
-    pickMove: (
-      columns: ColumnRow[],
-    ) => { columnId: string; position: number } | null,
+    pickMove: (columns: ColumnRow[]) => ListMove | null,
   ) {
     const respaced = columnRespacing.wait();
     if (respaced) await respaced;
 
-    const { columns } = useBoardStore.getState();
+    const { columns, moveColumnOptimistic } = useBoardStore.getState();
     const move = pickMove(columns);
-    const column = columns.find((c) => c.id === move?.columnId);
-    if (!move || !column) return;
-    const { columnId, position } = move;
-    columnPositions.start(columnId, column.position, position);
-    useBoardStore.getState().moveColumnOptimistic(columnId, position);
+    if (!move) return;
+    const { afterId, beforeId, shown } = move;
+    const held = new Map(columns.map((column) => [column.id, column]));
+    for (const { id, position } of shown) {
+      columnPositions.start(id, held.get(id)!.position, position);
+      moveColumnOptimistic(id, position);
+    }
     onColumnsChange(useBoardStore.getState().columns);
 
-    const saved = await save(() => reorderColumn(columnId, position));
+    const saved = await save(() =>
+      reorderColumn(move.id, { afterId, beforeId }),
+    );
+    const written = saved?.columns ?? [];
     // Before settling, for the same reason as a card.
-    if (saved?.column) {
-      useBoardStore.getState().applySavedColumns([saved.column]);
-      onColumnsChange(useBoardStore.getState().columns);
+    useBoardStore.getState().applySavedColumns(written);
+    for (const { id } of shown) {
+      const column = written.find((row) => row.id === id);
+      const revert = columnPositions.settle(id, column?.position ?? null);
+      if (revert) {
+        useBoardStore
+          .getState()
+          .revertColumnMove(id, revert.attempted, revert.previous);
+      }
     }
-    const revert = columnPositions.settle(columnId, position, saved !== null);
-    if (revert) {
-      useBoardStore
-        .getState()
-        .revertColumnMove(columnId, revert.attempted, revert.previous);
-      onColumnsChange(useBoardStore.getState().columns);
-    }
+    onColumnsChange(useBoardStore.getState().columns);
     if (!saved) {
       onError(COLUMN_MOVE_FAILED);
       return;
@@ -175,7 +174,7 @@ export function useBoardMoves({
     if (detectPositionDrift(positions)) {
       await columnRespacing.run(() =>
         respace(
-          () => renormalizeColumnPositions(boardId),
+          () => respaceColumns(boardId),
           ({ columns: written }) => {
             if (!written) return;
             useBoardStore.getState().applySavedColumns(written);

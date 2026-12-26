@@ -1,10 +1,9 @@
 import { describe, expect, it } from "vitest";
 import {
-  calculateCardPosition,
   computeCardMove,
+  moveToColumn,
   neighborMove,
 } from "@/lib/cards/position";
-import { sortCards } from "@/lib/realtime/reconcile";
 import type { CardRow } from "@/types";
 
 const card = (id: string, columnId: string, position: number): CardRow => ({
@@ -20,26 +19,13 @@ const card = (id: string, columnId: string, position: number): CardRow => ({
   updated_at: new Date().toISOString(),
 });
 
-describe("calculateCardPosition", () => {
-  it("returns 0 for an empty destination", () => {
-    expect(calculateCardPosition([], 0)).toBe(0);
-  });
-
-  it("inserts at the front of a non-empty destination", () => {
-    const dest = [card("a", "col", 0), card("b", "col", 1)];
-    expect(calculateCardPosition(dest, 0)).toBe(-1);
-  });
-
-  it("inserts at the end of a non-empty destination", () => {
-    const dest = [card("a", "col", 0), card("b", "col", 1)];
-    expect(calculateCardPosition(dest, 2)).toBe(2);
-  });
-
-  it("inserts at the midpoint between two neighbors", () => {
-    const dest = [card("a", "col", 0), card("b", "col", 1)];
-    expect(calculateCardPosition(dest, 1)).toBe(0.5);
-  });
-});
+// A move that needs no re-spacing.
+const move = (
+  id: string,
+  columnId: string,
+  [afterId, beforeId]: [string | null, string | null],
+  position: number,
+) => ({ id, columnId, afterId, beforeId, shown: [{ id, position }] });
 
 describe("computeCardMove", () => {
   it("returns null when the card is unknown", () => {
@@ -58,8 +44,8 @@ describe("computeCardMove", () => {
       card("b", "col-1", 1),
       card("c", "col-2", 0),
     ];
-    const move = computeCardMove(cards, "a", "col-2", null);
-    expect(move).toEqual({ columnId: "col-2", position: 1 });
+    const result = computeCardMove(cards, "a", "col-2", null);
+    expect(result).toEqual(move("a", "col-2", ["c", null], 1));
   });
 
   it("moves a card into a different column before an existing card", () => {
@@ -68,8 +54,8 @@ describe("computeCardMove", () => {
       card("b", "col-2", 0),
       card("c", "col-2", 1),
     ];
-    const move = computeCardMove(cards, "a", "col-2", "c");
-    expect(move).toEqual({ columnId: "col-2", position: 0.5 });
+    const result = computeCardMove(cards, "a", "col-2", "c");
+    expect(result).toEqual(move("a", "col-2", ["b", "c"], 0.5));
   });
 
   it("reorders within the same column", () => {
@@ -79,20 +65,18 @@ describe("computeCardMove", () => {
       card("c", "col-1", 2),
     ];
     // Drag c to the front (over a).
-    const move = computeCardMove(cards, "c", "col-1", "a");
-    expect(move).toEqual({ columnId: "col-1", position: -1 });
+    const result = computeCardMove(cards, "c", "col-1", "a");
+    expect(result).toEqual(move("c", "col-1", [null, "a"], -1));
   });
 
   it("drops after the target when dragging down a column", () => {
     const cards = [card("a", "c1", 0), card("b", "c1", 1), card("c", "c1", 2)];
-    expect(computeCardMove(cards, "b", "c1", "c")).toEqual({
-      columnId: "c1",
-      position: 3,
-    });
-    expect(computeCardMove(cards, "a", "c1", "b")).toEqual({
-      columnId: "c1",
-      position: 1.5,
-    });
+    expect(computeCardMove(cards, "b", "c1", "c")).toEqual(
+      move("b", "c1", ["c", null], 3),
+    );
+    expect(computeCardMove(cards, "a", "c1", "b")).toEqual(
+      move("a", "c1", ["b", "c"], 1.5),
+    );
   });
 
   // With b hidden by a filter, a and c look like neighbors.
@@ -103,83 +87,49 @@ describe("computeCardMove", () => {
       card("c", "col-2", 2),
       card("x", "col-1", 0),
     ];
-    expect(computeCardMove(cards, "x", "col-2", "c")).toEqual({
-      columnId: "col-2",
-      position: 1.5,
-    });
+    expect(computeCardMove(cards, "x", "col-2", "c")).toEqual(
+      move("x", "col-2", ["b", "c"], 1.5),
+    );
+  });
+});
+
+describe("moveToColumn", () => {
+  const cards = [card("a", "c1", 0), card("b", "c2", 5), card("c", "c2", 5)];
+
+  it("goes after the last card of the column", () => {
+    expect(moveToColumn(cards, "a", "c2")).toEqual(
+      move("a", "c2", ["c", null], 6),
+    );
+  });
+
+  it("goes nowhere when already there, or for an unknown card", () => {
+    expect(moveToColumn(cards, "a", "c1")).toBeNull();
+    expect(moveToColumn(cards, "missing", "c1")).toBeNull();
   });
 });
 
 describe("neighborMove", () => {
-  const cards = [card("a", "c1", 0), card("b", "c1", 1), card("c", "c1", 2)];
-
-  // The order on screen once the move has been applied.
-  function orderAfter(
-    list: CardRow[],
-    cardId: string,
-    direction: "up" | "down",
-  ) {
-    const place = neighborMove(list, cardId, direction);
-    return sortCards(
-      list.map((c) =>
-        c.id === cardId && place ? { ...c, position: place.position } : c,
-      ),
-    )
-      .map((c) => c.id)
-      .join("");
-  }
+  // Cards of other columns and an unsorted list make no difference.
+  const cards = [
+    card("c", "c1", 2),
+    card("x", "c0", 0),
+    card("a", "c1", 0),
+    card("y", "c2", 9),
+    card("b", "c1", 1),
+  ];
 
   it("moves one place up or down within the column", () => {
-    expect(neighborMove(cards, "c", "up")).toEqual({
-      columnId: "c1",
-      position: 0.5,
-    });
-    expect(neighborMove(cards, "a", "down")).toEqual({
-      columnId: "c1",
-      position: 1.5,
-    });
-  });
-
-  it("moves to either end of the column", () => {
-    expect(neighborMove(cards, "b", "up")).toEqual({
-      columnId: "c1",
-      position: -1,
-    });
-    expect(neighborMove(cards, "b", "down")).toEqual({
-      columnId: "c1",
-      position: 3,
-    });
+    expect(neighborMove(cards, "c", "up")).toEqual(
+      move("c", "c1", ["a", "b"], 0.5),
+    );
+    expect(neighborMove(cards, "b", "down")).toEqual(
+      move("b", "c1", ["c", null], 3),
+    );
   });
 
   it("returns null at the ends and for an unknown card", () => {
     expect(neighborMove(cards, "a", "up")).toBeNull();
     expect(neighborMove(cards, "c", "down")).toBeNull();
     expect(neighborMove(cards, "missing", "up")).toBeNull();
-  });
-
-  it("ignores the cards of other columns", () => {
-    const others = [card("x", "c0", 0), ...cards, card("y", "c2", 9)];
-    expect(neighborMove(others, "a", "up")).toBeNull();
-    expect(neighborMove(others, "c", "down")).toBeNull();
-  });
-
-  it("changes the order when positions are tied", () => {
-    const tied = [card("a", "c1", 1), card("b", "c1", 1), card("c", "c1", 1)];
-    // Between two tied cards there is no room, so it goes past both.
-    expect(orderAfter(tied, "c", "up")).toBe("cab");
-    expect(orderAfter(tied, "a", "down")).toBe("bca");
-    expect(orderAfter(tied, "b", "up")).toBe("bac");
-    expect(orderAfter(tied, "b", "down")).toBe("acb");
-  });
-
-  it("changes the order when the gap is too small to divide", () => {
-    const close = [
-      card("b", "c1", 1),
-      card("c", "c1", 1 + Number.EPSILON),
-      card("a", "c1", 2),
-      card("d", "c1", 3),
-    ];
-    expect(orderAfter(close, "d", "up")).toBe("bcda");
-    expect(orderAfter(close, "a", "up")).toBe("abcd");
   });
 });

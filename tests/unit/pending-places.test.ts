@@ -65,8 +65,8 @@ function cardMoves() {
     move(target: CardPlace) {
       cardPlaces.start("card", shown(), target);
       store().moveCardOptimistic("card", target.columnId, target.position);
-      return (ok: boolean) => {
-        const revert = cardPlaces.settle("card", target, ok);
+      return (ok: boolean, saved = target) => {
+        const revert = cardPlaces.settle("card", ok ? saved : null);
         if (revert) {
           store().revertCardMove("card", revert.attempted, revert.previous);
         }
@@ -82,8 +82,8 @@ function columnMoves() {
     move(target: number) {
       columnPositions.start("column", shown(), target);
       store().moveColumnOptimistic("column", target);
-      return (ok: boolean) => {
-        const revert = columnPositions.settle("column", target, ok);
+      return (ok: boolean, saved = target) => {
+        const revert = columnPositions.settle("column", ok ? saved : null);
         if (revert) {
           store().revertColumnMove("column", revert.attempted, revert.previous);
         }
@@ -246,6 +246,22 @@ describe("overlapping card moves", () => {
     only(true);
   });
 
+  it("takes the place the server gave when it differs from the one shown", () => {
+    const moves = cardMoves();
+    moves.move(B)(true, D);
+    expect(moves.shown()).toEqual(D);
+  });
+
+  it("returns to the place the server gave when a later save fails", () => {
+    const moves = cardMoves();
+    const first = moves.move(B);
+    const second = moves.move(C);
+    first(true, D);
+    expect(moves.shown()).toEqual(C);
+    second(false);
+    expect(moves.shown()).toEqual(D);
+  });
+
   it("starts afresh once nothing is pending", () => {
     const moves = cardMoves();
     moves.move(B)(true);
@@ -289,6 +305,12 @@ describe("overlapping column moves", () => {
     first(true);
     second(true);
     expect(moves.shown()).toBe(2);
+  });
+
+  it("takes a position of 0 from the server", () => {
+    const moves = columnMoves();
+    moves.move(1)(true, 0);
+    expect(moves.shown()).toBe(0);
   });
 
   it("gives way to a teammate's later place", () => {

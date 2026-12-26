@@ -4,15 +4,11 @@ import { revalidatePath } from "next/cache";
 import { getActionContext } from "@/lib/auth/action-context";
 import { CARD_TITLE_MAX, parseTitle } from "@/lib/shared/title";
 import {
-  detectPositionDrift,
-  renormalizePositions,
-  savedRows,
-} from "@/lib/shared/normalize";
-import {
   updateCardDetails as updateCardDetailsService,
   type CardDetailUpdates,
 } from "@/lib/cards/service";
 import { logActivity } from "@/lib/activity/log";
+import type { Neighbours } from "@/lib/shared/listMove";
 import type { CardRow } from "@/types";
 
 export type CardFormState = {
@@ -165,15 +161,13 @@ export async function updateCardDetails(
   return { updatedAt: result.updatedAt };
 }
 
+// Moves a card between two others in a column, given by id. The database works
+// out the position, and refuses a column on another board. Returns every card it
+// wrote, which is the whole column when there was no room between the two.
 export async function moveCard(
   cardId: string,
-  toColumnId: string,
-  newPosition: number,
-): Promise<{ error?: string; card?: CardRow }> {
-  if (!Number.isFinite(newPosition)) {
-    return { error: "Card position must be a number." };
-  }
-
+  { columnId, afterId, beforeId }: Neighbours & { columnId: string },
+): Promise<{ error?: string; cards?: CardRow[] }> {
   const context = await getActionContext("move a card");
   if (!context.ok) {
     return { error: context.error };
@@ -202,31 +196,27 @@ export async function moveCard(
 
   const { data: targetColumn } = await supabase
     .from("columns")
-    .select("board_id, title")
-    .eq("id", toColumnId)
+    .select("title")
+    .eq("id", columnId)
     .maybeSingle();
 
   if (!targetColumn) {
     return { error: "Target column not found." };
   }
 
-  if (targetColumn.board_id !== sourceColumn.board_id) {
-    return { error: "Cannot move a card across boards." };
-  }
+  const { data: cards, error: moveError } = await supabase.rpc("move_card", {
+    moved_id: cardId,
+    target_column_id: columnId,
+    after_id: afterId,
+    before_id: beforeId,
+  });
 
-  const { data: moved, error: updateError } = await supabase
-    .from("cards")
-    .update({ column_id: toColumnId, position: newPosition })
-    .eq("id", cardId)
-    .select("*")
-    .maybeSingle();
-
-  if (updateError) {
-    return { error: updateError.message ?? "Failed to move card." };
+  if (moveError) {
+    return { error: moveError.message ?? "Failed to move card." };
   }
 
   // Reordering within a column is not a move worth reporting.
-  if (card.column_id !== toColumnId) {
+  if (card.column_id !== columnId) {
     logActivity(supabase, {
       boardId: sourceColumn.board_id,
       action: "card_moved",
@@ -240,18 +230,15 @@ export async function moveCard(
   }
 
   revalidatePath(`/boards/${sourceColumn.board_id}`);
-  return moved ? { card: moved } : {};
+  return { cards };
 }
 
-// Re-normalizes a column's card positions to whole-integer spacing when its
-// adjacent positions have drifted within DRIFT_THRESHOLD (repeated midpoint
-// drops between the same two neighbors exhaust the gap). No-op when the
-// column is already within bounds; idempotent and safe to call defensively.
-// Returns the cards as saved. One that was not written is returned as it was read.
-export async function renormalizeCardPositions(
+// Gives a column's cards whole-number positions, keeping their order. All of them
+// are saved or none. Returns the cards as saved.
+export async function respaceCards(
   columnId: string,
 ): Promise<{ error?: string; cards?: CardRow[] }> {
-  const context = await getActionContext("re-normalize card positions");
+  const context = await getActionContext("re-space cards");
   if (!context.ok) {
     return { error: context.error };
   }
@@ -267,51 +254,15 @@ export async function renormalizeCardPositions(
     return { error: "Column not found." };
   }
 
-  const { data, error: readError } = await supabase
-    .from("cards")
-    .select("*")
-    .eq("column_id", columnId)
-    .order("position", { ascending: true })
-    // Clients break ties by id, and re-spacing must keep the order they show.
-    .order("id");
+  const { data: cards, error } = await supabase.rpc("respace_cards", {
+    target_column_id: columnId,
+  });
 
-  if (readError) {
-    return { error: readError.message ?? "Failed to re-normalize cards." };
+  if (error) {
+    return { error: error.message ?? "Failed to re-space cards." };
   }
 
-  const current: CardRow[] = data;
-  if (!detectPositionDrift(current.map((card) => card.position))) {
-    return { cards: current };
-  }
-
-  // Renormalize preserves relative order, then write every card's new whole-
-  // integer position. RLS scopes each update through the column's board.
-  const normalized = renormalizePositions(current);
-  const results = await Promise.all(
-    normalized.map(({ id, position }) =>
-      supabase
-        .from("cards")
-        .update({ position })
-        .eq("id", id)
-        // A card moved out since the read keeps the position it has there.
-        .eq("column_id", columnId)
-        .select("*")
-        .maybeSingle(),
-    ),
-  );
-
-  // A failure can leave some rows written, so revalidate either way.
   revalidatePath(`/boards/${column.board_id}`);
-
-  const failed = results.find((result) => result.error);
-  const cards = savedRows(current, results);
-  if (failed) {
-    return {
-      error: failed.error?.message ?? "Failed to re-normalize cards.",
-      cards,
-    };
-  }
-
   return { cards };
 }
 

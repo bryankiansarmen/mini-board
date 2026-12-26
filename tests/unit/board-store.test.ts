@@ -266,7 +266,7 @@ describe("useBoardStore", () => {
     expect(store().cards[0]).toMatchObject({ column_id: "c2", position: 7 });
 
     // If the move then fails, the card goes back to where the re-spacing put it.
-    expect(cardPlaces.settle("a", to, false)).toEqual({
+    expect(cardPlaces.settle("a", null)).toEqual({
       attempted: to,
       previous: { columnId: "c1", position: 0 },
     });
@@ -344,7 +344,7 @@ describe("useBoardStore", () => {
       columnPositions.start("a", 0, 5);
       store().moveColumnOptimistic("a", 5);
       store().applySavedColumns([at("A", 3, 5)]);
-      expect(columnPositions.settle("a", 5, true)).toBeNull();
+      expect(columnPositions.settle("a", 5)).toBeNull();
 
       store().reconcileColumn(columnPayload("UPDATE", at("A", 2, 9)));
 
