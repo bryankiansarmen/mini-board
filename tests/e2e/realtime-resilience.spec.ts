@@ -363,16 +363,19 @@ test("keeps the banner up when the columns change while disconnected", async ({
   await memberContext.close();
 });
 
+// Opens a new board with the live events of one table held back.
+async function setUpHeldBoard(page: Page, table: string, columns: string[]) {
+  const events = await holdLiveEvents(page, table);
+  await signUp(page, `e2e-stale-${crypto.randomUUID()}@example.com`);
+  await createBoard(page, { columns });
+  await waitForRealtime(page);
+  return events;
+}
+
 test("stale data in a live event does not undo a saved move", async ({
   page,
 }) => {
-  const events = await holdLiveEvents(page, "cards");
-  await signUp(
-    page,
-    `e2e-late-${Date.now()}-${test.info().workerIndex}@example.com`,
-  );
-  await createBoard(page, { columns: ["To Do", "Done"] });
-  await waitForRealtime(page);
+  const events = await setUpHeldBoard(page, "cards", ["To Do", "Done"]);
 
   await addCard(page, "To Do", "Draft");
   const releaseInsert = await events.first("INSERT");
@@ -398,16 +401,33 @@ test("stale data in a live event does not undo a saved move", async ({
   await expect(trigger).toBeFocused();
 });
 
+// Marked as an expected failure (issue #20) only just before the last check, so
+// that a problem in the steps before it still fails the test.
+test("stale data in a live event does not bring back a deleted card", async ({
+  page,
+}) => {
+  const events = await setUpHeldBoard(page, "cards", ["To Do"]);
+
+  await addCard(page, "To Do", "Doomed");
+  const releaseInsert = await events.first("INSERT");
+  const saved = nextSave(page);
+  await deleteCardAs(page, "Doomed");
+  await saved;
+  await expect(cardTitles(page, "To Do")).toHaveCount(0);
+
+  releaseInsert();
+
+  // Nothing should change, so give the event time to be handled.
+  await page.waitForTimeout(500);
+  test.fail();
+  await expect(cardTitles(page, "To Do")).toHaveCount(0);
+});
+
 test.describe("stale data in a live event about a column", () => {
   const headings = (page: Page) => page.getByRole("heading", { level: 3 });
 
-  async function setUp(page: Page, columns: string[]) {
-    const events = await holdLiveEvents(page, "columns");
-    await signUp(page, `e2e-late-column-${crypto.randomUUID()}@example.com`);
-    await createBoard(page, { columns });
-    await waitForRealtime(page);
-    return events;
-  }
+  const setUp = (page: Page, columns: string[]) =>
+    setUpHeldBoard(page, "columns", columns);
 
   // Records every column title shown, however briefly. The board refetches after
   // a delete, which soon removes a column that came back.
