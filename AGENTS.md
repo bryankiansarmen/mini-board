@@ -18,11 +18,22 @@ A real-time Kanban board for small teams, where card moves sync live to everyone
 - Stores in `lib/store` don't import React, so they can be tested without a browser. Lint enforces this.
 - The database and browser tests run in CI. Run them locally first when a change touches policies, migrations, real-time sync or drag and drop.
 
+## Building a ticket
+
+- One ticket per session. The owner starts it with `/mattpocock-skills:implement #<ticket>`.
+- Start only when every ticket that blocks it is closed.
+- Get the change reviewed before opening the PR, by an agent that did not see the build. A migration also needs a second review, from a new session that the owner starts.
+- Put a migration in its own PR. Give the owner a separate ticket for applying it, and set that ticket as a blocker of the app change that needs it.
+- Write the PR description from `.github/pull_request_template.md`, even if a skill brings its own template. CI checks it, except for PRs that change only `docs/` and `GLOSSARY.md`, such as specs.
+- After the PR, stop and give the owner the command for the next ticket. Don't start it in the same session, even if asked to proceed.
+
 ## Gates
 
 The owner alone chooses ideas, approves specs, merges PRs and releases to production.
 Agents also never spend money or touch production data. A hook blocks the common commands.
 When one is blocked, stop and ask: don't look for another route.
+
+Merging to `main` releases to production. See "Deployment" in `README.md`.
 
 ## Agent skills
 

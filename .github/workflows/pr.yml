@@ -1,0 +1,23 @@
+# Checks the pull request's description, and that its ticket isn't blocked.
+# Separate from CI so that editing the description doesn't run every test again.
+name: PR
+
+on:
+  pull_request:
+    types: [opened, edited, synchronize, reopened]
+
+permissions:
+  contents: read
+  issues: read
+  pull-requests: read
+
+concurrency:
+  group: pr-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  record:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: bryankiansarmen/software-factory/pr-check@v1

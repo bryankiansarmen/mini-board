@@ -1,5 +1,7 @@
 Closes #
 
+<!-- No ticket? Replace the line above with "No ticket: <reason>". -->
+
 ## Summary
 
 ## Evidence
@@ -13,7 +15,18 @@ Closes #
 
 **Blast Radius:**
 
+## Review
+
+<!-- By a reviewer that did not see the build. A migration also needs a second review, from a new session. -->
+
+- **Reviewed:** <!-- the commit, and the spec or ticket it was compared with -->
+- **Findings:** <!-- or "None" -->
+- **Outcome:** <!-- what was fixed, and what was left and why -->
+- **Second review:** <!-- for migrations: the commit and the findings -->
+
 ## Checklist
+
+<!-- Tick each item, or add "N/A: <reason>" after it. -->
 
 - [ ] Acceptance criteria met, with tests
 - [ ] Reviewed against the spec and `CODING_STANDARDS.md` in a fresh context
