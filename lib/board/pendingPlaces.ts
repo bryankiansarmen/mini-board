@@ -50,6 +50,11 @@ export function createPendingPlaces<T>(same: (a: T, b: T) => boolean) {
       return entry.shown;
     },
 
+    // The last place known to be saved, if the item has a save in flight.
+    savedPlace(id: string): T | undefined {
+      return pending.get(id)?.saved;
+    },
+
     // Records how one save ended, in the order the moves were made. `saved` is the
     // place the server gave the item, which can differ from the one shown, or null
     // if it wrote none. Once nothing is left pending, returns the revert needed to

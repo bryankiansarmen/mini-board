@@ -54,6 +54,9 @@ function receiveColumn(
   return position === column.position ? column : { ...column, position };
 }
 
+// The version of a card that left the screen, and the column it was in.
+type DroppedCard = { columnId: string; updated_at: string };
+
 type BoardCardsState = {
   cards: CardRow[];
   columns: ColumnRow[];
@@ -63,6 +66,10 @@ type BoardCardsState = {
   // until the page is reloaded.
   deletingIds: ReadonlySet<string>;
   deletedIds: ReadonlySet<string>;
+  // Cards that went with their column. Their ids alone would also hide a card
+  // that a teammate moved out just before the delete. Kept until the page is
+  // reloaded, but they count only while their column is deleted or being deleted.
+  droppedCards: ReadonlyMap<string, DroppedCard>;
   beginDelete: (id: string) => void;
   cancelDelete: (id: string) => void;
   hydrateCards: (cards: CardRow[]) => void;
@@ -89,8 +96,8 @@ type BoardCardsState = {
   reconcileColumn: (payload: RealtimePostgresChangesPayload<ColumnRow>) => void;
 };
 
-// Once a deleted card or column has left the screen, no version is held to tell
-// that a received one is stale, so its id has to.
+// Once a card or column deleted on its own has left the screen, no version is
+// held to tell that a received one is stale, so its id has to.
 function isDeleted(state: BoardCardsState, id: string) {
   return state.deletingIds.has(id) || state.deletedIds.has(id);
 }
@@ -99,11 +106,40 @@ function rememberDeleted(state: BoardCardsState, id: string | undefined) {
   return id ? new Set(state.deletedIds).add(id) : state.deletedIds;
 }
 
+// Deleted on its own or along with its column. A failed delete of the column lets
+// its cards back in.
+function isCardGone(state: BoardCardsState, card: CardRow) {
+  if (isDeleted(state, card.id)) return true;
+  const dropped = state.droppedCards.get(card.id);
+  return (
+    dropped !== undefined &&
+    isDeleted(state, dropped.columnId) &&
+    Date.parse(card.updated_at) <= Date.parse(dropped.updated_at)
+  );
+}
+
+// False for a card that is only shown in its column until its move is saved. If
+// the move fails, the card is still in its old column, at the version held.
+function isSavedInColumn(card: CardRow) {
+  const saved = cardPlaces.savedPlace(card.id);
+  return !saved || saved.columnId === card.column_id;
+}
+
+function rememberDropped(state: BoardCardsState, cards: CardRow[]) {
+  if (cards.length === 0) return state.droppedCards;
+  const droppedCards = new Map(state.droppedCards);
+  for (const { id, column_id, updated_at } of cards) {
+    droppedCards.set(id, { columnId: column_id, updated_at });
+  }
+  return droppedCards;
+}
+
 export const useBoardStore = create<BoardCardsState>((set) => ({
   cards: [],
   columns: [],
   deletingIds: new Set(),
   deletedIds: new Set(),
+  droppedCards: new Map(),
 
   // The card or column stays on screen until the server reports it gone.
   beginDelete: (id) =>
@@ -120,11 +156,24 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
   hydrateCards: (cards) =>
     set((state) => {
       const held = new Map(state.cards.map((card) => [card.id, card]));
+      const received = new Set(cards.map((card) => card.id));
       return {
         cards: sortCards(
           cards
-            .filter(({ id }) => held.has(id) || !isDeleted(state, id))
+            .filter((card) => held.has(card.id) || !isCardGone(state, card))
             .map((card) => receiveCard(card, held.get(card.id))),
+        ),
+        // The refresh after the user's own delete can come before its event. Only
+        // cards of a deleted column are remembered: this also runs on the server,
+        // where the store is shared and would grow with every board rendered.
+        droppedCards: rememberDropped(
+          state,
+          state.cards.filter(
+            (card) =>
+              !received.has(card.id) &&
+              isDeleted(state, card.column_id) &&
+              isSavedInColumn(card),
+          ),
         ),
       };
     }),
@@ -170,16 +219,35 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
       ),
     })),
 
-  // A card deleted while it was being saved stays deleted.
+  // A card deleted while it was being saved stays deleted. If that was along with
+  // the column it was moved to, only this response has its last version.
   applySavedCards: (cards) =>
     set((state) => {
       const saved = new Map(cards.map((card) => [card.id, card]));
-      return {
-        cards: sortCards(
-          state.cards.map((card) =>
-            saved.has(card.id) ? receiveCard(saved.get(card.id)!, card) : card,
-          ),
+      const held = new Set(state.cards.map((card) => card.id));
+      const received = state.cards.map((card) =>
+        saved.has(card.id) ? receiveCard(saved.get(card.id)!, card) : card,
+      );
+      // Not for a column the user is still deleting, which is on screen.
+      const dropped = new Set(
+        received.filter(
+          (card) =>
+            saved.has(card.id) &&
+            state.deletedIds.has(card.column_id) &&
+            isSavedInColumn(card),
         ),
+      );
+      return {
+        cards: sortCards(received.filter((card) => !dropped.has(card))),
+        droppedCards: rememberDropped(state, [
+          ...dropped,
+          ...cards.filter(
+            (card) =>
+              !held.has(card.id) &&
+              isDeleted(state, card.column_id) &&
+              !isCardGone(state, card),
+          ),
+        ]),
       };
     }),
 
@@ -228,7 +296,7 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
       }
 
       const held = state.cards.find((card) => card.id === payload.new.id);
-      if (!held && isDeleted(state, payload.new.id)) return state;
+      if (!held && isCardGone(state, payload.new)) return state;
       return {
         cards: reconcileCardList(state.cards, {
           ...payload,
@@ -239,15 +307,22 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
 
   // Deleting a column cascades to its cards. Their own delete events can be
   // lost while the subscription restarts for the new column set, so drop them
-  // here.
+  // here. A card whose move into the column is still being saved is kept until the
+  // save ends: it goes back to its old column if the move failed.
   reconcileColumn: (payload) =>
     set((state) => {
       if (payload.eventType === "DELETE") {
         const { id } = payload.old;
+        const dropped = new Set(
+          state.cards.filter(
+            (card) => card.column_id === id && isSavedInColumn(card),
+          ),
+        );
         return {
           columns: reconcileColumnList(state.columns, payload),
-          cards: state.cards.filter((card) => card.column_id !== id),
+          cards: state.cards.filter((card) => !dropped.has(card)),
           deletedIds: rememberDeleted(state, id),
+          droppedCards: rememberDropped(state, [...dropped]),
         };
       }
 
