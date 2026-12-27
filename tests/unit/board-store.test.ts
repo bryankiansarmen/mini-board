@@ -538,4 +538,126 @@ describe("useBoardStore", () => {
     expect(store().columns.map((c) => c.id)).toEqual(["b"]);
     expect(store().cards.map((c) => c.id)).toEqual(["2"]);
   });
+
+  describe("a card dropped along with its deleted column", () => {
+    const kept = card("kept", "old", 0);
+    // The store remembers what was deleted, so each test needs its own ids.
+    let doomed: ColumnRow;
+    let cardId: string;
+    const at = (columnId: string, second: number): CardRow => ({
+      ...card(cardId, columnId, 1),
+      updated_at: `2026-01-01T00:00:0${second}.000Z`,
+    });
+    const columnOfCard = () =>
+      store().cards.find((c) => c.id === cardId)?.column_id;
+    const removeColumn = () =>
+      store().reconcileColumn(columnPayload("DELETE", doomed));
+
+    beforeEach(() => {
+      doomed = column(crypto.randomUUID(), "b1", 1);
+      cardId = crypto.randomUUID();
+      store().hydrateColumns([column("old", "b1", 0), doomed]);
+    });
+
+    const sources: [string, (row: CardRow) => void][] = [
+      [
+        "an INSERT event",
+        (row) => store().reconcileCard(cardPayload("INSERT", row)),
+      ],
+      [
+        "an UPDATE event",
+        (row) => store().reconcileCard(cardPayload("UPDATE", row)),
+      ],
+      ["a board refresh", (row) => store().hydrateCards([kept, row])],
+    ];
+
+    describe.each(sources)("and then received from %s", (_source, receive) => {
+      beforeEach(() => store().hydrateCards([kept, at(doomed.id, 2)]));
+
+      it("stays gone when the data is from before its move there", () => {
+        removeColumn();
+        receive(at("old", 1));
+        expect(columnOfCard()).toBeUndefined();
+      });
+
+      it("stays gone when the data is the version that was dropped", () => {
+        removeColumn();
+        receive(at(doomed.id, 2));
+        expect(columnOfCard()).toBeUndefined();
+      });
+
+      it("shows in the column a teammate had just moved it to", () => {
+        removeColumn();
+        receive(at("old", 3));
+        expect(columnOfCard()).toBe("old");
+      });
+
+      it("stays gone when a refresh left it out before the delete event", () => {
+        store().beginDelete(doomed.id);
+        store().hydrateCards([kept]);
+        receive(at("old", 1));
+        expect(columnOfCard()).toBeUndefined();
+      });
+    });
+
+    it("can be added again once the column's delete failed", () => {
+      store().hydrateCards([kept, at(doomed.id, 2)]);
+      store().beginDelete(doomed.id);
+      // Another board is opened, and then this one again.
+      store().hydrateCards([]);
+      store().cancelDelete(doomed.id);
+      store().hydrateCards([kept, at(doomed.id, 2)]);
+      expect(columnOfCard()).toBe(doomed.id);
+    });
+
+    describe("while its move there is being saved", () => {
+      let to: { columnId: string; position: number };
+
+      beforeEach(() => {
+        to = { columnId: doomed.id, position: 1 };
+        store().hydrateCards([kept, at("old", 1)]);
+        cardPlaces.start(cardId, { columnId: "old", position: 1 }, to);
+        store().moveCardOptimistic(cardId, to.columnId, to.position);
+      });
+
+      // As useBoardMoves does when a save ends.
+      const endSave = (saved: CardRow | null) => {
+        store().applySavedCards(saved ? [saved] : []);
+        const revert = cardPlaces.settle(cardId, saved && to);
+        if (revert) {
+          store().revertCardMove(cardId, revert.attempted, revert.previous);
+        }
+      };
+
+      it("goes back to its old column when the move fails", () => {
+        removeColumn();
+        endSave(null);
+        expect(columnOfCard()).toBe("old");
+      });
+
+      it("shows in its old column when the move fails on another board", () => {
+        removeColumn();
+        store().hydrateCards([]);
+        endSave(null);
+        store().hydrateCards([kept, at("old", 1)]);
+        expect(columnOfCard()).toBe("old");
+      });
+
+      it("stays gone when the move was saved before the delete", () => {
+        removeColumn();
+        endSave(at(doomed.id, 2));
+        store().hydrateCards([kept]);
+        store().reconcileCard(cardPayload("UPDATE", at("old", 1)));
+        expect(columnOfCard()).toBeUndefined();
+      });
+
+      it("stays gone when a refresh leaves it out before the save answers", () => {
+        removeColumn();
+        store().hydrateCards([kept]);
+        endSave(at(doomed.id, 2));
+        store().reconcileCard(cardPayload("UPDATE", at("old", 1)));
+        expect(columnOfCard()).toBeUndefined();
+      });
+    });
+  });
 });

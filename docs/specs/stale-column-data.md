@@ -93,5 +93,5 @@ To roll back, revert the app pull request. The database column can stay.
 
 ## Card gaps, fixed later
 
-- **Fixed:** a deleted card came back because of stale data, and stayed until its delete event or the next board refresh arrived. The board now remembers deleted cards as it does columns (see "Deleted columns"). It learns of cards deleted along with their column only from their own delete events.
+- **Fixed:** a deleted card came back because of stale data, and stayed until its delete event or the next board refresh arrived. The board now remembers deleted cards as it does columns (see "Deleted columns"). For a card deleted along with its column it remembers the version (`updated_at`) instead of the id, and ignores data that is not newer. A teammate may have moved the card out just before the delete, and that move has a newer version. A card whose move into the column is still being saved isn't dropped, because it goes back to its old column if the move fails.
 - **Fixed:** re-spacing cards applied new positions without their new `updated_at`, so stale data could shuffle them until the refreshed board arrived. Re-spacing now returns the full saved cards, as it does for columns (see "Ignoring stale data"). A database function now does each re-spacing in one step, so it also keeps the moves made while it runs.
