@@ -39,13 +39,13 @@ async function save<T extends { error?: string }>(
 // The row a save wrote for an item, or null if it wrote none or the store holds a
 // newer version. That version's place has been observed already, and settling on
 // this older one would undo a teammate's move.
-function newestWritten<T extends { id: string; updated_at: string }>(
+function writtenUnlessStale<T extends { id: string; updated_at: string }>(
   id: string,
   written: T[],
   held: T[],
 ): T | null {
-  const row = written.find((row) => row.id === id);
-  const current = held.find((row) => row.id === id);
+  const row = written.find((item) => item.id === id);
+  const current = held.find((item) => item.id === id);
   return row && !(current && isOlder(row, current)) ? row : null;
 }
 
@@ -131,7 +131,11 @@ export function useBoardMoves({
     // version tells that a live event carries stale data.
     useBoardStore.getState().applySavedCards(written);
     for (const { id } of shown) {
-      const card = newestWritten(id, written, useBoardStore.getState().cards);
+      const card = writtenUnlessStale(
+        id,
+        written,
+        useBoardStore.getState().cards,
+      );
       const revert = cardPlaces.settle(
         id,
         card ? { columnId: card.column_id, position: card.position } : null,
@@ -192,7 +196,7 @@ export function useBoardMoves({
     // Before settling, for the same reason as a card.
     useBoardStore.getState().applySavedColumns(written);
     for (const { id } of shown) {
-      const column = newestWritten(
+      const column = writtenUnlessStale(
         id,
         written,
         useBoardStore.getState().columns,

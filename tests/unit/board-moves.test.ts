@@ -117,6 +117,19 @@ describe("a card whose save response arrives late", () => {
     expect(placeOfCard()).toEqual([from, 5]);
   });
 
+  it("goes back there when the user's next move of it fails", async () => {
+    const respond = startMove();
+    actions.moveCard.mockResolvedValueOnce({ error: "Failed" });
+    const next = renderMoves().moveCardTo(() => ({
+      columnId: "next",
+      ...moveToIndex([], cardId, 0),
+    }));
+    store().hydrateCards([card(from, 5, 3)]);
+    await respond(card(to, 0, 2));
+    await next;
+    expect(placeOfCard()).toEqual([from, 5]);
+  });
+
   it("still shows there once the column it was moved to is deleted", async () => {
     const respond = startMove();
     const movedBack = card(from, 5, 3);
