@@ -147,8 +147,8 @@ Production runs on Vercel with a dedicated Supabase project. Preview deployments
 
 1. Create a ticket for applying the migration, and set it as a blocker of the app change's ticket. Then merge the migration in its own PR. It must work with the app version that is already live.
 2. Apply it to the dev project, then repeat for production. Choose the project with `npx supabase link --project-ref <ref>`, run `npx supabase db push --dry-run`, check the list, then run `npx supabase db push`.
-3. Check the result in production, then close the ticket for applying it. The app change's PR can't pass its check until then.
-4. Test the app change in its preview, re-run its `record` check, and merge.
+3. Check the result in production, then close the ticket for applying it. Don't merge the app change's PR until then; nothing in CI checks this.
+4. Test the app change in its preview, and merge.
 5. Check the live app.
 
 To undo a release, use Instant Rollback in Vercel, then revert the PR. A rollback also stops new merges from going live, so promote the revert's deployment in Vercel to turn releases back on. None of this undoes a migration.

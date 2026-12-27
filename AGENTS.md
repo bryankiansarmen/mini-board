@@ -24,7 +24,7 @@ A real-time Kanban board for small teams, where card moves sync live to everyone
 - Start only when every ticket that blocks it is closed.
 - Get the change reviewed before opening the PR, by an agent that did not see the build. A migration also needs a second review, from a new session that the owner starts.
 - Put a migration in its own PR. Give the owner a separate ticket for applying it, and set that ticket as a blocker of the app change that needs it.
-- Write the PR description from `.github/pull_request_template.md`, even if a skill brings its own template. CI checks it, except for PRs that change only `docs/` and `GLOSSARY.md`, such as specs.
+- Write the PR description from `.github/pull_request_template.md`, even if a skill brings its own template.
 - After the PR, stop and give the owner the command for the next ticket. Don't start it in the same session, even if asked to proceed.
 
 ## Gates
