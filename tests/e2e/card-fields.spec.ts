@@ -697,3 +697,27 @@ test("a label added again while it is saving is not saved twice", async ({
   await expect(dialog.getByText("Couldn't save.")).toHaveCount(0);
   await context.close();
 });
+
+test("a value typed back is saved after the save queued behind it fails", async ({
+  browser,
+}) => {
+  const { context, page, dialog } = await soloCard(browser);
+  const saves = recordSaves(page);
+  const title = dialog.getByLabel("Card title");
+  const action = await holdNextAction(page, "send");
+
+  await title.fill("First");
+  await title.press("Enter");
+  await action.applied;
+  await failServerActions(page, { times: 1 });
+  await title.fill("Second");
+  await title.press("Enter");
+  action.release();
+  await expect(dialog.getByText("Couldn't save.")).toBeVisible();
+
+  await title.fill("First");
+  await title.press("Enter");
+  await expect.poll(() => saves.length).toBe(3);
+  expect(saves[2]).toContain("First");
+  await context.close();
+});

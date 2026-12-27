@@ -115,10 +115,13 @@ export function useCardField<T>({
     }
     const typed = editRef.current;
     if (typed) {
+      // A save queued behind this one can still fail, so its edit stays a change.
+      const latest = inFlightRef.current;
+      const queued = latest !== null && !isEqual(latest.value, value);
       writeEdit(
         isEqual(typed.value, value)
           ? null
-          : { value: typed.value, base: { value } },
+          : { value: typed.value, base: queued ? null : { value } },
       );
     }
     return true;
