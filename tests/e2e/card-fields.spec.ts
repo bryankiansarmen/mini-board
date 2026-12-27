@@ -415,8 +415,9 @@ test("a label the server does not store is not left on screen", async ({
   await context.close();
 });
 
-// The owner's page stops hearing of card changes, so what it shows goes stale.
-async function staleOwnerCard(browser: Browser) {
+// The owner's page stops hearing of card changes, so what it shows falls behind
+// what is stored.
+async function ownerCardMissingUpdates(browser: Browser) {
   let events!: Awaited<ReturnType<typeof holdLiveEvents>>;
   const shared = await sharedCard(browser, async (page) => {
     events = await holdLiveEvents(page, "cards");
@@ -429,7 +430,7 @@ test("Clear removes a teammate's due date that the page has not received", async
   browser,
 }) => {
   const { member, memberDialog, ownerDialog, ownerContext, memberContext } =
-    await staleOwnerCard(browser);
+    await ownerCardMissingUpdates(browser);
 
   await memberDialog.getByRole("button", { name: "Set due date" }).click();
   await memberDialog.getByLabel("Due date").fill("2030-01-05");
@@ -458,7 +459,7 @@ test("Unassigned is saved after a failed choice when a teammate's assignment has
     ownerDialog,
     ownerContext,
     memberContext,
-  } = await staleOwnerCard(browser);
+  } = await ownerCardMissingUpdates(browser);
 
   await memberDialog.getByRole("button", { name: "Assign" }).click();
   const saved = nextSave(member);
@@ -488,7 +489,7 @@ test("a title typed back after a failed save replaces a teammate's title that ha
     ownerDialog,
     ownerContext,
     memberContext,
-  } = await staleOwnerCard(browser);
+  } = await ownerCardMissingUpdates(browser);
 
   const memberTitle = memberDialog.getByLabel("Card title");
   await memberTitle.fill("Theirs");
@@ -513,7 +514,7 @@ test("adding a label that a teammate has removed saves it, even while the page s
   browser,
 }) => {
   const { member, memberDialog, ownerDialog, ownerContext, memberContext } =
-    await staleOwnerCard(browser);
+    await ownerCardMissingUpdates(browser);
   const removeRed = memberDialog.getByRole("button", {
     name: "Remove label red",
   });
@@ -543,7 +544,7 @@ test("removing a label is saved when a teammate has put it back and only their r
     events,
     ownerContext,
     memberContext,
-  } = await staleOwnerCard(browser);
+  } = await ownerCardMissingUpdates(browser);
   const removeRed = memberDialog.getByRole("button", {
     name: "Remove label red",
   });
@@ -581,14 +582,20 @@ test("removing a label is saved when a teammate has put it back and only their r
   await memberContext.close();
 });
 
-test("opening and closing fields without a change saves nothing", async ({
-  browser,
-}) => {
-  const { context, page, dialog } = await soloCard(browser);
+// The body of every save the page sends from now on.
+function recordSaves(page: Page) {
   const saves: string[] = [];
   page.on("request", (request) => {
     if (request.headers()["next-action"]) saves.push(request.postData() ?? "");
   });
+  return saves;
+}
+
+test("opening and closing fields without a change saves nothing", async ({
+  browser,
+}) => {
+  const { context, page, dialog } = await soloCard(browser);
+  const saves = recordSaves(page);
   const title = dialog.getByLabel("Card title");
 
   await title.focus();
@@ -607,13 +614,86 @@ test("opening and closing fields without a change saves nothing", async ({
     await dialog.getByLabel(field, { exact: true }).blur();
     await expect(button).toBeVisible();
   }
+  expect(saves).toHaveLength(0);
+
+  await dialog.getByRole("button", { name: "Add a description…" }).click();
+  await dialog.getByLabel("Card description").fill("Some text");
+  await dialog.getByLabel("Card description").blur();
+  await dialog.getByRole("button", { name: "Set due date" }).click();
+  await dialog.getByLabel("Due date").fill("2030-01-05");
+  await dialog.getByLabel("Due date").blur();
+  await dialog.getByRole("button", { name: "Assign", exact: true }).click();
+  await dialog.getByLabel("Assignee").selectOption({ index: 1 });
+  for (const [open, field] of [
+    ["Some text", "Card description"],
+    ["Jan 5", "Due date"],
+    ["@example.com", "Assignee"],
+  ] as const) {
+    const button = dialog.getByRole("button", { name: open });
+    await button.click();
+    await dialog.getByLabel(field, { exact: true }).blur();
+    await expect(button).toBeVisible();
+  }
 
   // A real change comes last, so any save before it has been counted.
   await title.fill("Renamed");
   const saved = nextSave(page);
   await title.press("Enter");
   await saved;
-  expect(saves).toHaveLength(1);
-  expect(saves[0]).toContain("Renamed");
+  expect(saves).toHaveLength(4);
+  expect(saves[3]).toContain("Renamed");
+  await context.close();
+});
+
+test("a failed save does not turn a later, undone edit into a change", async ({
+  browser,
+}) => {
+  const { context, page, dialog } = await soloCard(browser);
+  const saves = recordSaves(page);
+  const title = dialog.getByLabel("Card title");
+  const action = await holdNextAction(page, "fail");
+
+  await title.fill("Mine");
+  await title.press("Enter");
+  await action.applied;
+  await title.press("Escape");
+  await title.fill("Other");
+  action.release();
+  await expect(dialog.getByText("Saving…")).toHaveCount(0);
+  await title.fill("Original");
+  await title.blur();
+
+  await title.fill("Renamed");
+  const saved = nextSave(page);
+  await title.press("Enter");
+  await saved;
+  expect(saves).toHaveLength(2);
+  expect(saves[1]).toContain("Renamed");
+  await context.close();
+});
+
+test("a label added again while it is saving is not saved twice", async ({
+  browser,
+}) => {
+  const { context, page, dialog } = await soloCard(browser);
+  const action = await holdNextAction(page, "fail");
+
+  await addLabel(dialog, "red");
+  await action.applied;
+  await addLabel(dialog, "red");
+  action.release();
+  await expect(dialog.getByText("Saving…")).toHaveCount(0);
+
+  // The failure is still true, and the text is back for another try.
+  await expect(dialog.getByText("Couldn't save.")).toBeVisible();
+  await expect(dialog.getByLabel("Add label")).toHaveValue("red");
+  await expect(
+    dialog.getByRole("button", { name: "Remove label red" }),
+  ).toHaveCount(0);
+  await dialog.getByLabel("Add label").press("Enter");
+  await expect(
+    dialog.getByRole("button", { name: "Remove label red" }),
+  ).toBeVisible();
+  await expect(dialog.getByText("Couldn't save.")).toHaveCount(0);
   await context.close();
 });

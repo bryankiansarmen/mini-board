@@ -4,10 +4,9 @@ import type { CardDetailUpdates } from "@/lib/cards/service";
 import { SAVE_FAILED } from "@/lib/shared/messages";
 
 // What the user entered, and the value it was typed over. Only an edit that ends
-// where it began is not a change. Received data can be older than what is
-// stored, so matching it never makes a change needless. The base is null when
-// the edit is a change whatever its value: it was chosen rather than typed, or
-// a save of it has failed.
+// where it began is skipped. Matching received data is no reason to skip, since
+// that can be older than what is stored. The base is null when the edit is a
+// change whatever its value: it was passed to save(), or a save of it was sent.
 type Edit<T> = { value: T; base: { value: T } | null };
 
 // A value of the field and the card's write time it belongs to.
@@ -111,10 +110,7 @@ export function useCardField<T>({
     const failure = await write(value);
     if (failure) {
       // After a cancel there is nothing left to retry.
-      if (editRef.current) {
-        writeEdit({ value: editRef.current.value, base: null });
-        setError(failure);
-      }
+      if (editRef.current) setError(failure);
       return false;
     }
     const typed = editRef.current;
@@ -149,6 +145,7 @@ export function useCardField<T>({
       return Promise.resolve(false);
     }
 
+    writeEdit({ value, base: null });
     const done: Promise<boolean> = enqueue(() => send(value)).finally(() => {
       if (inFlightRef.current?.done === done) inFlightRef.current = null;
     });
@@ -158,7 +155,8 @@ export function useCardField<T>({
 
   // Saves a change rather than a value: it is applied to the newest value at
   // the time it is sent, and cancel() does not withdraw it. It must be safe to
-  // apply to a value that already includes it, and is sent even then.
+  // apply to a value that already includes it, and is sent even then, since
+  // that value can be older than what is stored.
   function apply(change: (latest: T) => T): Promise<boolean> {
     setError(null);
     setChanges((queued) => [...queued, change]);
