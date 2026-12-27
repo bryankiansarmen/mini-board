@@ -3,8 +3,12 @@ import { updateCardDetails } from "@/lib/cards/actions";
 import type { CardDetailUpdates } from "@/lib/cards/service";
 import { SAVE_FAILED } from "@/lib/shared/messages";
 
-// What the user typed, and the value it was typed over.
-type Edit<T> = { value: T; base: T };
+// What the user entered, and the value it was typed over. Only an edit that ends
+// where it began is not a change. Received data can be older than what is
+// stored, so matching it never makes a change needless. The base is null when
+// the edit is a change whatever its value: it was chosen rather than typed, or
+// a save of it has failed.
+type Edit<T> = { value: T; base: { value: T } | null };
 
 // A value of the field and the card's write time it belongs to.
 type Known<T> = { value: T; version: number };
@@ -63,7 +67,8 @@ export function useCardField<T>({
   }
 
   function setDraft(value: T) {
-    writeEdit({ value, base: editRef.current?.base ?? current });
+    const base = editRef.current ? editRef.current.base : { value: current };
+    writeEdit({ value, base });
   }
 
   function cancel() {
@@ -106,7 +111,10 @@ export function useCardField<T>({
     const failure = await write(value);
     if (failure) {
       // After a cancel there is nothing left to retry.
-      if (editRef.current) setError(failure);
+      if (editRef.current) {
+        writeEdit({ value: editRef.current.value, base: null });
+        setError(failure);
+      }
       return false;
     }
     const typed = editRef.current;
@@ -114,14 +122,14 @@ export function useCardField<T>({
       writeEdit(
         isEqual(typed.value, value)
           ? null
-          : { value: typed.value, base: value },
+          : { value: typed.value, base: { value } },
       );
     }
     return true;
   }
 
   function save(next?: T): Promise<boolean> {
-    if (next !== undefined) writeEdit({ value: next, base: current });
+    if (next !== undefined) writeEdit({ value: next, base: null });
 
     const inFlight = inFlightRef.current;
     const typed = editRef.current;
@@ -130,9 +138,7 @@ export function useCardField<T>({
 
     if (inFlight) {
       if (isEqual(inFlight.value, value)) return inFlight.done;
-    } else if (isEqual(value, base)) {
-      // Matching `current` is no reason to skip: it can be older than what is
-      // stored, and the edit would be lost.
+    } else if (base && isEqual(value, base.value)) {
       cancel();
       return Promise.resolve(true);
     }
@@ -152,14 +158,12 @@ export function useCardField<T>({
 
   // Saves a change rather than a value: it is applied to the newest value at
   // the time it is sent, and cancel() does not withdraw it. It must be safe to
-  // apply to a value that already includes it.
+  // apply to a value that already includes it, and is sent even then.
   function apply(change: (latest: T) => T): Promise<boolean> {
     setError(null);
     setChanges((queued) => [...queued, change]);
     return enqueue(async () => {
-      const latest = newestRef.current.value;
-      const next = change(latest);
-      const failure = isEqual(next, latest) ? null : await write(next);
+      const failure = await write(change(newestRef.current.value));
       setChanges((queued) => queued.filter((other) => other !== change));
       if (failure) setError(failure);
       return !failure;

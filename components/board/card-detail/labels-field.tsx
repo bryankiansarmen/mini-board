@@ -30,8 +30,6 @@ export function LabelsField({
     version: card.updated_at,
     saved: card.labels,
     toUpdate: (labels) => ({ labels }),
-    isEqual: (a, b) =>
-      a.length === b.length && a.every((label, index) => label === b[index]),
   });
 
   async function addLabel() {
@@ -41,9 +39,6 @@ export function LabelsField({
     setInput("");
     setAdding(false);
     if (discarded || !trimmed) return;
-    if (labels.some((label) => label.toLowerCase() === trimmed.toLowerCase())) {
-      return;
-    }
     const key = trimmed.toLowerCase();
     const request = Symbol();
     lastChangeRef.current.set(key, request);

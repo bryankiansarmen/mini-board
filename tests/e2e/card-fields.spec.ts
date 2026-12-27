@@ -7,6 +7,7 @@ import {
 } from "@playwright/test";
 import {
   addCard,
+  column,
   createBoard,
   failServerActions,
   holdLiveEvents,
@@ -411,5 +412,208 @@ test("a label the server does not store is not left on screen", async ({
   await expect(
     dialog.getByRole("button", { name: "Remove label extra" }),
   ).toHaveCount(0);
+  await context.close();
+});
+
+// The owner's page stops hearing of card changes, so what it shows goes stale.
+async function staleOwnerCard(browser: Browser) {
+  let events!: Awaited<ReturnType<typeof holdLiveEvents>>;
+  const shared = await sharedCard(browser, async (page) => {
+    events = await holdLiveEvents(page, "cards");
+  });
+  const ownerDialog = await openCard(shared.owner, "Original");
+  return { ...shared, events, ownerDialog };
+}
+
+test("Clear removes a teammate's due date that the page has not received", async ({
+  browser,
+}) => {
+  const { member, memberDialog, ownerDialog, ownerContext, memberContext } =
+    await staleOwnerCard(browser);
+
+  await memberDialog.getByRole("button", { name: "Set due date" }).click();
+  await memberDialog.getByLabel("Due date").fill("2030-01-05");
+  const saved = nextSave(member);
+  await memberDialog.getByLabel("Due date").blur();
+  await saved;
+
+  await ownerDialog.getByRole("button", { name: "Set due date" }).click();
+  await ownerDialog.getByLabel("Due date").fill("2030-01-10");
+  await ownerDialog.getByRole("button", { name: "Clear" }).click();
+
+  await expect(
+    memberDialog.getByRole("button", { name: "Set due date" }),
+  ).toBeVisible({ timeout: 15_000 });
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("Unassigned is saved after a failed choice when a teammate's assignment has not arrived", async ({
+  browser,
+}) => {
+  const {
+    owner,
+    member,
+    memberDialog,
+    ownerDialog,
+    ownerContext,
+    memberContext,
+  } = await staleOwnerCard(browser);
+
+  await memberDialog.getByRole("button", { name: "Assign" }).click();
+  const saved = nextSave(member);
+  await memberDialog.getByLabel("Assignee").selectOption({ index: 1 });
+  await saved;
+
+  await failServerActions(owner, { times: 1 });
+  await ownerDialog.getByRole("button", { name: "Assign" }).click();
+  await ownerDialog.getByLabel("Assignee").selectOption({ index: 1 });
+  await expect(ownerDialog.getByText("Couldn't save.")).toBeVisible();
+  await ownerDialog.getByLabel("Assignee").selectOption("Unassigned");
+
+  await expect(
+    memberDialog.getByRole("button", { name: "Assign" }),
+  ).toBeVisible({ timeout: 15_000 });
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("a title typed back after a failed save replaces a teammate's title that has not arrived", async ({
+  browser,
+}) => {
+  const {
+    owner,
+    member,
+    memberDialog,
+    ownerDialog,
+    ownerContext,
+    memberContext,
+  } = await staleOwnerCard(browser);
+
+  const memberTitle = memberDialog.getByLabel("Card title");
+  await memberTitle.fill("Theirs");
+  const saved = nextSave(member);
+  await memberTitle.press("Enter");
+  await saved;
+
+  await failServerActions(owner, { times: 1 });
+  const ownerTitle = ownerDialog.getByLabel("Card title");
+  await ownerTitle.fill("Mine");
+  await ownerTitle.press("Enter");
+  await expect(ownerDialog.getByText("Couldn't save.")).toBeVisible();
+  await ownerTitle.fill("Original");
+  await ownerTitle.press("Enter");
+
+  await expect(memberTitle).toHaveValue("Original", { timeout: 15_000 });
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("adding a label that a teammate has removed saves it, even while the page still shows it", async ({
+  browser,
+}) => {
+  const { member, memberDialog, ownerDialog, ownerContext, memberContext } =
+    await staleOwnerCard(browser);
+  const removeRed = memberDialog.getByRole("button", {
+    name: "Remove label red",
+  });
+
+  await addLabel(ownerDialog, "red");
+  await expect(removeRed).toBeVisible({ timeout: 15_000 });
+  const saved = nextSave(member);
+  await removeRed.click();
+  await saved;
+  await expect(removeRed).toHaveCount(0);
+
+  await addLabel(ownerDialog, "red");
+
+  await expect(removeRed).toBeVisible({ timeout: 15_000 });
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("removing a label is saved when a teammate has put it back and only their removal has arrived", async ({
+  browser,
+}) => {
+  const {
+    owner,
+    member,
+    memberDialog,
+    ownerDialog,
+    events,
+    ownerContext,
+    memberContext,
+  } = await staleOwnerCard(browser);
+  const removeRed = memberDialog.getByRole("button", {
+    name: "Remove label red",
+  });
+  await addLabel(ownerDialog, "red");
+  await expect(ownerDialog.getByText("Saving…")).toHaveCount(0);
+
+  // The removal waits behind a save whose answer is late.
+  const action = await holdNextAction(owner, "respond");
+  await addLabel(ownerDialog, "blue");
+  await action.applied;
+  await expect(
+    memberDialog.getByRole("button", { name: "Remove label blue" }),
+  ).toBeVisible({ timeout: 15_000 });
+  await ownerDialog.getByRole("button", { name: "Remove label red" }).click();
+
+  const removed = nextSave(member);
+  await removeRed.click();
+  await removed;
+  const addedBack = nextSave(member);
+  await addLabel(memberDialog, "red");
+  await addedBack;
+
+  const releaseRemoval = await events.first("UPDATE", '"labels": ["blue"]');
+  releaseRemoval();
+  await expect(
+    column(owner, "To Do").getByText("red", { exact: true }),
+  ).toHaveCount(0);
+  action.release();
+
+  await expect(removeRed).toHaveCount(0, { timeout: 15_000 });
+  await expect(
+    memberDialog.getByRole("button", { name: "Remove label blue" }),
+  ).toBeVisible();
+  await ownerContext.close();
+  await memberContext.close();
+});
+
+test("opening and closing fields without a change saves nothing", async ({
+  browser,
+}) => {
+  const { context, page, dialog } = await soloCard(browser);
+  const saves: string[] = [];
+  page.on("request", (request) => {
+    if (request.headers()["next-action"]) saves.push(request.postData() ?? "");
+  });
+  const title = dialog.getByLabel("Card title");
+
+  await title.focus();
+  await title.blur();
+  await title.fill("Changed");
+  await title.fill("Original");
+  await title.blur();
+  for (const [open, field] of [
+    ["Add a description…", "Card description"],
+    ["Set due date", "Due date"],
+    ["Assign", "Assignee"],
+    ["+ Label", "Add label"],
+  ] as const) {
+    const button = dialog.getByRole("button", { name: open, exact: true });
+    await button.click();
+    await dialog.getByLabel(field, { exact: true }).blur();
+    await expect(button).toBeVisible();
+  }
+
+  // A real change comes last, so any save before it has been counted.
+  await title.fill("Renamed");
+  const saved = nextSave(page);
+  await title.press("Enter");
+  await saved;
+  expect(saves).toHaveLength(1);
+  expect(saves[0]).toContain("Renamed");
   await context.close();
 });

@@ -304,10 +304,14 @@ export async function holdLiveEvents(page: Page, table: string) {
     });
   });
   return {
-    // Waits for the first held event of this type and returns its release.
-    first: async (type: "INSERT" | "UPDATE") => {
+    // Waits for the first held event of this type, and with this text if given,
+    // and returns its release.
+    first: async (type: "INSERT" | "UPDATE", text = "") => {
       const find = () =>
-        held.find((message) => message.toString().includes(`"${type}"`));
+        held.find((message) => {
+          const event = message.toString();
+          return event.includes(`"${type}"`) && event.includes(text);
+        });
       await expect.poll(find, { timeout: 15_000 }).toBeTruthy();
       return () => browserSide.send(find()!);
     },
