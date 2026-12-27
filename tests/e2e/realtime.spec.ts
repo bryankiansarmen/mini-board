@@ -209,7 +209,10 @@ test("card moved in context A appears moved in context B with no duplication or 
 
 // The second drag has to start before the first move is made. A move that takes
 // the card away sooner leaves nothing under the mouse to pick up.
-for (const arrival of ["during the second drag", "after the second drop"]) {
+for (const arrival of [
+  "during the second drag",
+  "after the second drop",
+] as const) {
   test(`concurrent drags of the same card converge when the first move arrives ${arrival}`, async ({
     browser,
   }) => {
