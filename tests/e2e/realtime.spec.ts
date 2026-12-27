@@ -1,5 +1,11 @@
 import { expect, test } from "@playwright/test";
-import { dragCardTo, joinWithCode } from "./helpers";
+import {
+  dragCardTo,
+  holdLiveEvents,
+  joinWithCode,
+  nextSave,
+  pressToDrag,
+} from "./helpers";
 
 const password = "correct-horse-battery-staple";
 const CODE_PATTERN =
@@ -201,80 +207,75 @@ test("card moved in context A appears moved in context B with no duplication or 
   await memberContext.close();
 });
 
-test("concurrent drags of the same card converge to a single consistent state in both contexts", async ({
-  browser,
-}) => {
-  const stamp = Date.now();
-  const { owner, member, ownerContext, memberContext } = await setupSharedBoard(
+// The second drag has to start before the first move is made. A move that takes
+// the card away sooner leaves nothing under the mouse to pick up.
+for (const arrival of [
+  "during the second drag",
+  "after the second drop",
+] as const) {
+  test(`concurrent drags of the same card converge when the first move arrives ${arrival}`, async ({
     browser,
-    stamp,
-    ["To Do", "Doing", "Done"],
-  );
+  }) => {
+    const { owner, member, ownerContext, memberContext } =
+      await setupSharedBoard(browser, Date.now(), ["To Do", "Doing", "Done"]);
 
-  await addCardInColumn(owner, "To Do", "Race Card");
-  await expect(member.getByText("Race Card", { exact: true })).toBeVisible();
+    await addCardInColumn(owner, "To Do", "Race Card");
+    // Only sockets opened from here on are held, so the member has to reload.
+    const events = await holdLiveEvents(member, "cards");
+    await member.reload();
+    await waitForRealtime(member);
 
-  // Drag the same card in both contexts within the same second, to different
-  // columns. The last committed write wins; both clients must converge on the
-  // same final position, never two different positions, never a duplicate.
-  const ownerMove = waitForMoveResponse(owner);
-  const memberMove = waitForMoveResponse(member);
+    const memberCard = member.getByText("Race Card", { exact: true });
+    const from = (await memberCard.boundingBox())!;
+    const to = (await member
+      .getByRole("heading", { level: 3, name: "Done" })
+      .boundingBox())!;
+    const start = { x: from.x + from.width / 2, y: from.y + from.height / 2 };
+    await pressToDrag(member, start);
+    await member.mouse.move(start.x + 20, start.y, { steps: 5 });
+    // The card and the copy that follows the mouse.
+    await expect(memberCard).toHaveCount(2);
 
-  await dragCardTo(
-    owner,
-    "Race Card",
-    owner.getByRole("heading", { level: 3, name: "Doing" }),
-  );
-  await dragCardTo(
-    member,
-    "Race Card",
-    member.getByRole("heading", { level: 3, name: "Done" }),
-  );
+    const ownerMove = nextSave(owner);
+    await dragCardTo(
+      owner,
+      "Race Card",
+      owner.getByRole("heading", { level: 3, name: "Doing" }),
+    );
+    await ownerMove;
+    const releaseOwnerMove = await events.first("UPDATE");
 
-  await Promise.all([ownerMove, memberMove]);
+    if (arrival === "during the second drag") {
+      releaseOwnerMove();
+      await expect(await columnCardTitles(member, "Doing")).toHaveText([
+        "Race Card",
+      ]);
+    }
 
-  // Poll until both contexts agree on the same column and no card is lost or
-  // duplicated. Each side independently converges via Realtime reconciliation.
-  const columnNames = ["To Do", "Doing", "Done"];
-  await expect
-    .poll(
-      async () => {
-        const readTitles = async (page: import("@playwright/test").Page) => {
-          const titles: Record<string, string[]> = {};
-          for (const name of columnNames) {
-            titles[name] = (
-              await (await columnCardTitles(page, name)).allTextContents()
-            ).filter(Boolean);
-          }
-          return titles;
-        };
+    const memberMove = nextSave(member);
+    await member.mouse.move(to.x + to.width / 2, to.y + to.height / 2, {
+      steps: 15,
+    });
+    await member.mouse.up();
+    await memberMove;
 
-        const ownerTitles = await readTitles(owner);
-        const memberTitles = await readTitles(member);
+    if (arrival === "after the second drop") {
+      releaseOwnerMove();
+      // Nothing should change, so give the event time to be handled.
+      await member.waitForTimeout(500);
+    }
 
-        // Find which column holds the card in each context (exactly one).
-        const find = (titles: Record<string, string[]>) =>
-          columnNames.find((column) => titles[column].includes("Race Card")) ??
-          null;
+    // The member's move was saved last, so it wins on both pages, with no card
+    // lost or duplicated.
+    for (const page of [owner, member]) {
+      await expect(await columnCardTitles(page, "Done")).toHaveText(
+        ["Race Card"],
+        { timeout: 15_000 },
+      );
+      await expect(page.getByText("Race Card", { exact: true })).toHaveCount(1);
+    }
 
-        const ownerColumn = find(ownerTitles);
-        const memberColumn = find(memberTitles);
-
-        if (!ownerColumn || ownerColumn !== memberColumn) return false;
-
-        // No duplication or loss: exactly one card total, in one column.
-        const ownerCount = ownerTitles[ownerColumn].filter(
-          (t) => t === "Race Card",
-        ).length;
-        const memberCount = memberTitles[memberColumn].filter(
-          (t) => t === "Race Card",
-        ).length;
-        return ownerCount === 1 && memberCount === 1;
-      },
-      { timeout: 15_000, intervals: [500] },
-    )
-    .toBe(true);
-
-  await ownerContext.close();
-  await memberContext.close();
-});
+    await ownerContext.close();
+    await memberContext.close();
+  });
+}
