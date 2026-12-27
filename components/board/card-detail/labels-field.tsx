@@ -18,7 +18,7 @@ export function LabelsField({
   // Set by Escape so that the blur it triggers adds nothing.
   const discardRef = useRef(false);
   // The latest add or removal asked for, by lower-cased label.
-  const lastChangeRef = useRef(new Map<string, symbol>());
+  const lastChangeRef = useRef(new Map<string, { adds: boolean }>());
   const {
     draft: labels,
     apply,
@@ -30,8 +30,6 @@ export function LabelsField({
     version: card.updated_at,
     saved: card.labels,
     toUpdate: (labels) => ({ labels }),
-    isEqual: (a, b) =>
-      a.length === b.length && a.every((label, index) => label === b[index]),
   });
 
   async function addLabel() {
@@ -41,11 +39,10 @@ export function LabelsField({
     setInput("");
     setAdding(false);
     if (discarded || !trimmed) return;
-    if (labels.some((label) => label.toLowerCase() === trimmed.toLowerCase())) {
-      return;
-    }
     const key = trimmed.toLowerCase();
-    const request = Symbol();
+    // Already being saved. A failure hands the text back.
+    if (lastChangeRef.current.get(key)?.adds) return;
+    const request = { adds: true };
     lastChangeRef.current.set(key, request);
     const added = await apply((latest) =>
       latest.some((label) => label.toLowerCase() === key)
@@ -53,7 +50,9 @@ export function LabelsField({
         : [...latest, trimmed],
     );
     // A later add or removal of the same label replaces this one.
-    if (added || lastChangeRef.current.get(key) !== request) return;
+    if (lastChangeRef.current.get(key) !== request) return;
+    lastChangeRef.current.delete(key);
+    if (added) return;
     // Hand the text back for another try without taking focus.
     setInput((current) => current || trimmed);
     setFocusInput(false);
@@ -61,7 +60,7 @@ export function LabelsField({
   }
 
   function removeLabel(label: string) {
-    lastChangeRef.current.set(label.toLowerCase(), Symbol());
+    lastChangeRef.current.set(label.toLowerCase(), { adds: false });
     void apply((latest) => latest.filter((existing) => existing !== label));
   }
 
