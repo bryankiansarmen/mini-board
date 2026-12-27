@@ -600,12 +600,12 @@ describe("useBoardStore", () => {
       });
     });
 
-    it("stays gone when a refresh left it out before a teammate's delete event", () => {
+    // The server renders every board through one shared store.
+    it("is remembered only if its column was deleted", () => {
+      const before = store().droppedCards;
       store().hydrateCards([kept, at(doomed.id, 2)]);
-      store().hydrateCards([kept]);
-      removeColumn();
-      store().reconcileCard(cardPayload("UPDATE", at("old", 1)));
-      expect(columnOfCard()).toBeUndefined();
+      store().hydrateCards([]);
+      expect(store().droppedCards).toBe(before);
     });
 
     it("can be added again once the column's delete failed", () => {

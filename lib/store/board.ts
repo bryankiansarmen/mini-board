@@ -66,8 +66,8 @@ type BoardCardsState = {
   // until the page is reloaded.
   deletingIds: ReadonlySet<string>;
   deletedIds: ReadonlySet<string>;
-  // Cards that may have gone with their column. Their ids alone would also hide a
-  // card that a teammate moved out just before the delete. Kept until the page is
+  // Cards that went with their column. Their ids alone would also hide a card
+  // that a teammate moved out just before the delete. Kept until the page is
   // reloaded, but they count only while their column is deleted or being deleted.
   droppedCards: ReadonlyMap<string, DroppedCard>;
   beginDelete: (id: string) => void;
@@ -163,12 +163,16 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
             .filter((card) => held.has(card.id) || !isCardGone(state, card))
             .map((card) => receiveCard(card, held.get(card.id))),
         ),
-        // A refresh can come before the delete event of a column it leaves out,
-        // so these are remembered whether or not their column is known deleted.
+        // The refresh after the user's own delete can come before its event. Only
+        // cards of a deleted column are remembered: this also runs on the server,
+        // where the store is shared and would grow with every board rendered.
         droppedCards: rememberDropped(
           state,
           state.cards.filter(
-            (card) => !received.has(card.id) && isSavedInColumn(card),
+            (card) =>
+              !received.has(card.id) &&
+              isDeleted(state, card.column_id) &&
+              isSavedInColumn(card),
           ),
         ),
       };
@@ -238,7 +242,10 @@ export const useBoardStore = create<BoardCardsState>((set) => ({
         droppedCards: rememberDropped(state, [
           ...dropped,
           ...cards.filter(
-            (card) => !held.has(card.id) && !isCardGone(state, card),
+            (card) =>
+              !held.has(card.id) &&
+              isDeleted(state, card.column_id) &&
+              !isCardGone(state, card),
           ),
         ]),
       };
