@@ -600,6 +600,14 @@ describe("useBoardStore", () => {
       });
     });
 
+    it("stays gone when a refresh left it out before a teammate's delete event", () => {
+      store().hydrateCards([kept, at(doomed.id, 2)]);
+      store().hydrateCards([kept]);
+      removeColumn();
+      store().reconcileCard(cardPayload("UPDATE", at("old", 1)));
+      expect(columnOfCard()).toBeUndefined();
+    });
+
     it("can be added again once the column's delete failed", () => {
       store().hydrateCards([kept, at(doomed.id, 2)]);
       store().beginDelete(doomed.id);
@@ -641,6 +649,18 @@ describe("useBoardStore", () => {
         endSave(null);
         store().hydrateCards([kept, at("old", 1)]);
         expect(columnOfCard()).toBe("old");
+      });
+
+      it("goes with the column once its move turns out to be saved", () => {
+        removeColumn();
+        endSave(at(doomed.id, 2));
+        expect(columnOfCard()).toBeUndefined();
+      });
+
+      it("stays while the user's own delete of the column is being saved", () => {
+        store().beginDelete(doomed.id);
+        endSave(at(doomed.id, 2));
+        expect(columnOfCard()).toBe(doomed.id);
       });
 
       it("stays gone when the move was saved before the delete", () => {
