@@ -28,7 +28,7 @@ export const columnPositions = createPendingPlaces<number>((a, b) => a === b);
 // Live events, renders and save responses arrive in any order, so a row can be
 // older than the one held. The database raises `updated_at` on every change. A
 // row without one compares as not older, so it is accepted.
-function isOlder<T extends { updated_at: string }>(row: T, held: T) {
+export function isOlder<T extends { updated_at: string }>(row: T, held: T) {
   return Date.parse(row.updated_at) < Date.parse(held.updated_at);
 }
 

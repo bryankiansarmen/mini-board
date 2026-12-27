@@ -8,7 +8,12 @@ import type { CardMove } from "@/lib/cards/position";
 import { reorderColumn, respaceColumns } from "@/lib/columns/actions";
 import { neighborsOf, type ListMove } from "@/lib/shared/listMove";
 import { detectPositionDrift } from "@/lib/shared/normalize";
-import { cardPlaces, columnPositions, useBoardStore } from "@/lib/store/board";
+import {
+  cardPlaces,
+  columnPositions,
+  isOlder,
+  useBoardStore,
+} from "@/lib/store/board";
 import type { CardRow, ColumnRow } from "@/types";
 
 // Outside the hook because a save goes on after the board is left, and a delete
@@ -29,6 +34,19 @@ async function save<T extends { error?: string }>(
   } catch {
     return null;
   }
+}
+
+// The row a save wrote for an item, or null if it wrote none or the store holds a
+// newer version. That version's place has been observed already, and settling on
+// this older one would undo a teammate's move.
+function writtenUnlessStale<T extends { id: string; updated_at: string }>(
+  id: string,
+  written: T[],
+  held: T[],
+): T | null {
+  const row = written.find((item) => item.id === id);
+  const current = held.find((item) => item.id === id);
+  return row && !(current && isOlder(row, current)) ? row : null;
 }
 
 // The move that asked for a re-spacing is already saved, so a failure is only
@@ -113,7 +131,11 @@ export function useBoardMoves({
     // version tells that a live event carries stale data.
     useBoardStore.getState().applySavedCards(written);
     for (const { id } of shown) {
-      const card = written.find((row) => row.id === id);
+      const card = writtenUnlessStale(
+        id,
+        written,
+        useBoardStore.getState().cards,
+      );
       const revert = cardPlaces.settle(
         id,
         card ? { columnId: card.column_id, position: card.position } : null,
@@ -174,7 +196,11 @@ export function useBoardMoves({
     // Before settling, for the same reason as a card.
     useBoardStore.getState().applySavedColumns(written);
     for (const { id } of shown) {
-      const column = written.find((row) => row.id === id);
+      const column = writtenUnlessStale(
+        id,
+        written,
+        useBoardStore.getState().columns,
+      );
       const revert = columnPositions.settle(id, column?.position ?? null);
       if (revert) {
         useBoardStore
